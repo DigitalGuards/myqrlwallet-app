@@ -91,4 +91,28 @@ describe('LockDelay setting', () => {
     await setLockDelay('immediate');
     expect(GracePin.has()).toBe(false);
   });
+
+  it('writes the choice when the restore has not finished, even if it equals the shown one', async () => {
+    await AsyncStorage.setItem(LOCK_DELAY_STORAGE_KEY, '5m');
+    const restoring = restoreLockDelay();
+    await setLockDelay('immediate');
+    await restoring;
+    expect(getLockDelayChoice()).toBe('immediate');
+    expect(await AsyncStorage.getItem(LOCK_DELAY_STORAGE_KEY)).toBe('immediate');
+    // The next start reads right away.
+    resetLockDelayForTests();
+    await restoreLockDelay();
+    expect(getLockDelayMs()).toBe(0);
+  });
+
+  it('puts the earlier choice back when the save fails', async () => {
+    await setLockDelay('1m');
+    const listener = jest.fn();
+    subscribeLockDelay(listener);
+    jest.mocked(AsyncStorage.setItem).mockRejectedValueOnce(new Error('write failed'));
+    await setLockDelay('5m');
+    expect(getLockDelayChoice()).toBe('1m');
+    expect(await AsyncStorage.getItem(LOCK_DELAY_STORAGE_KEY)).toBe('1m');
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
 });

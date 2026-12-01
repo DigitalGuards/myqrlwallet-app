@@ -58,6 +58,8 @@
     "lockAfterNote": "离开应用后，钱包会在所选时长内保持解锁。在此期间，无需 {{method}} 即可批准 dApp 请求。从钱包发送资产时始终需要输入 PIN。",
     "lockMethodIOS": "Face ID、Touch ID 或设备密码",
     "lockMethodAndroid": "指纹、面部识别或屏幕锁",
+    "lockRaisePrompt": "请验证身份，以延长钱包的解锁时长",
+    "lockNotChanged": "锁定设置未更改",
     "changePin": "更改 PIN",
     "changePinHint": "更新用于加密种子的 PIN",
     "connections": "连接",

@@ -9,12 +9,12 @@ function setup(
     delay?: number;
     quiet?: boolean;
     resume?: boolean;
-    withMono?: boolean;
+    clock?: boolean;
   } = {},
 ) {
   let state: AppStateStatus = 'active';
-  let wall = 1_000_000;
-  let mono = 5_000;
+  // The sleep-aware clock. Tests move it by hand, as the device would while asleep.
+  let sleepClock: number | null = 5_000;
   let delay = overrides.delay ?? MIN;
   let quiet = overrides.quiet ?? true;
   let authenticating = false;
@@ -36,8 +36,7 @@ function setup(
       delayListeners.add(listener);
       return () => delayListeners.delete(listener);
     },
-    now: () => wall,
-    monotonicNow: overrides.withMono === false ? () => null : () => mono,
+    clockMs: () => (overrides.clock === false ? null : sleepClock),
   });
   const go = (next: AppStateStatus) => {
     const previous = state;
@@ -48,13 +47,15 @@ function setup(
     lock,
     calls,
     go,
-    advance(ms: number, clocks: { wall?: boolean; mono?: boolean } = {}) {
-      if (clocks.wall !== false) wall += ms;
-      if (clocks.mono !== false) mono += ms;
+    advance(ms: number) {
+      if (sleepClock !== null) sleepClock += ms;
       jest.advanceTimersByTime(ms);
     },
-    setWall(value: number) { wall = value; },
-    setMono(value: number) { mono = value; },
+    // The device slept: the clock moved and no timer ran.
+    sleep(ms: number) {
+      if (sleepClock !== null) sleepClock += ms;
+    },
+    setClock(value: number | null) { sleepClock = value; },
     setDelay(value: number) {
       delay = value;
       for (const listener of [...delayListeners]) listener();
@@ -82,42 +83,47 @@ describe('BackgroundLock with a lock delay', () => {
     const h = setup();
     h.go('background');
     // JS was suspended: no timer fired, the clock moved to exactly the delay.
-    h.setWall(1_000_000 + MIN);
+    h.sleep(MIN);
     h.go('active');
     expect(h.calls).toEqual(['leave', 'lock']);
   });
 
-  it('locks on return after the delay', () => {
+  it('locks on return after the phone slept past the delay', () => {
     const h = setup();
     h.go('background');
-    h.setWall(1_000_000 + 2 * MIN);
+    h.sleep(10 * MIN);
     h.go('active');
     expect(h.calls).toEqual(['leave', 'lock']);
   });
 
-  it('locks when the clock was set back', () => {
+  it('stays unlocked on return just under the delay', () => {
     const h = setup();
     h.go('background');
-    h.setWall(1_000_000 - 10_000);
-    h.go('active');
-    expect(h.calls).toEqual(['leave', 'lock']);
-  });
-
-  it('locks when only the monotonic clock says the delay passed', () => {
-    const h = setup();
-    h.go('background');
-    // JS was suspended and the wall clock was set back to look like little time passed.
-    h.setMono(5_000 + 2 * MIN);
-    h.go('active');
-    expect(h.calls).toEqual(['leave', 'lock']);
-  });
-
-  it('works without a monotonic clock', () => {
-    const h = setup({ withMono: false });
-    h.go('background');
-    h.advance(10_000);
+    h.sleep(MIN - 1);
     h.go('active');
     expect(h.calls).toEqual(['leave', 'resume']);
+  });
+
+  it('locks when the clock went backwards', () => {
+    const h = setup();
+    h.go('background');
+    h.setClock(1_000);
+    h.go('active');
+    expect(h.calls).toEqual(['leave', 'lock']);
+  });
+
+  it('locks on return when the clock cannot be read any more', () => {
+    const h = setup();
+    h.go('background');
+    h.setClock(null);
+    h.go('active');
+    expect(h.calls).toEqual(['leave', 'lock']);
+  });
+
+  it('locks at once, as with right away, when the clock cannot be read at leave', () => {
+    const h = setup({ clock: false });
+    h.go('background');
+    expect(h.calls).toEqual(['lock']);
   });
 
   it('locks when the departure record is missing', () => {
@@ -175,7 +181,7 @@ describe('BackgroundLock with a lock delay', () => {
     expect(h.calls).toEqual(['leave', 'lock']);
   });
 
-  it('counts the delay from the moment the app left active, not from the trigger', () => {
+  it('counts the delay from the moment the app left active', () => {
     const h = setup();
     h.go('inactive');
     h.advance(300);

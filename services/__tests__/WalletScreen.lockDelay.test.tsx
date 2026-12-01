@@ -43,6 +43,8 @@ const PIN = '123456';
 const BINDING = { documentGeneration: 3, documentId: 'doc-1' };
 const MIN = 60_000;
 
+const mockClock: { value: number | null } = { value: 10_000 };
+jest.mock('../../modules/sleep-clock', () => ({ sleepClockMs: () => mockClock.value }));
 const mockInvalidationListeners = new Set<() => void>();
 jest.mock('../../components/QRLWebView', () => 'QRLWebView');
 jest.mock('../../components/PinEntryModal', () => 'PinEntryModal');
@@ -79,6 +81,7 @@ jest.mock('../NativeBridge', () => ({
     for (const listener of mockInvalidationListeners) listener();
   }),
   abandonOnLeave: jest.fn(),
+  releaseAwayHold: jest.fn(),
   onAuthorizationInvalidated: jest.fn((listener: () => void) => {
     mockInvalidationListeners.add(listener);
     return () => mockInvalidationListeners.delete(listener);
@@ -118,6 +121,7 @@ describe('WalletScreen with a lock delay', () => {
     mockInvalidationListeners.clear();
     resetLockDelayForTests();
     GracePin.clear();
+    mockClock.value = 10_000;
     original = AppState.currentState;
     bridge.captureDocumentBinding.mockReturnValue(BINDING);
     bridge.getIsWebAppReady.mockReturnValue(true);
@@ -166,7 +170,10 @@ describe('WalletScreen with a lock delay', () => {
     }));
   }
   async function wait(ms: number) {
-    await act(() => runAsPromise(() => { jest.advanceTimersByTime(ms); }));
+    await act(() => runAsPromise(() => {
+      mockClock.value = (mockClock.value ?? 0) + ms;
+      jest.advanceTimersByTime(ms);
+    }));
   }
   // After the lock the app asks again. Make that ask fail so the test sees the lock itself.
   function failNextUnlock() {
@@ -180,10 +187,50 @@ describe('WalletScreen with a lock delay', () => {
     expect(GracePin.peek()).toEqual({ pin: PIN, ...BINDING });
   });
 
-  it('remembers nothing with right away', async () => {
+  it('remembers the unlock PIN whatever the delay is at unlock time', async () => {
     await setLockDelay('immediate');
     await mountUnlocked();
-    expect(GracePin.has()).toBe(false);
+    expect(GracePin.peek()).toEqual({ pin: PIN, ...BINDING });
+  });
+
+  it('raised from right away to 1 minute after unlock: leaving and returning inside it re-sends the PIN', async () => {
+    await setLockDelay('immediate');
+    await mountUnlocked();
+    await setLockDelay('1m');
+    await transition('background');
+    await wait(10_000);
+    await transition('active');
+    expect(locked()).toBe(false);
+    expect(forDocument).toHaveBeenCalledWith(PIN, expect.objectContaining(BINDING));
+  });
+
+  it('locks fully on an in-delay return when Device Login is on and no PIN is held', async () => {
+    await mountUnlocked();
+    GracePin.clear();
+    await transition('background');
+    failNextUnlock();
+    await transition('active');
+    expect(locked()).toBe(true);
+  });
+
+  it('releases the page message hold on an in-delay return and not on a lock', async () => {
+    await mountUnlocked();
+    await transition('background');
+    expect(bridge.releaseAwayHold.mock.calls).toHaveLength(0);
+    await transition('active');
+    expect(bridge.releaseAwayHold.mock.calls).toHaveLength(1);
+  });
+
+  it('keeps the moment the app was left when the delay ran out, for the loading screen', async () => {
+    await setLockDelay('5m');
+    await mountUnlocked();
+    await transition('background');
+    await wait(5 * MIN);
+    expect(locked()).toBe(true);
+    failNextUnlock();
+    await transition('active');
+    const props: Record<string, unknown> = required(screen).root.findByType(QRLWebView).props;
+    expect(props.skipLoadingScreen).toBe(false);
   });
 
   it('keeps the wallet unlocked, covers it, and hands the PIN back on return inside the delay', async () => {
@@ -227,18 +274,18 @@ describe('WalletScreen with a lock delay', () => {
     await mountUnlocked();
     await transition('background');
     failNextUnlock();
-    jest.setSystemTime(Date.now() + 2 * MIN);
+    mockClock.value = (mockClock.value ?? 0) + 2 * MIN;
     await transition('active');
     expect(locked()).toBe(true);
     expect(GracePin.has()).toBe(false);
     expect(forDocument).not.toHaveBeenCalled();
   });
 
-  it('locks on return when the clock was set back', async () => {
+  it('locks on return when the clock went backwards', async () => {
     await mountUnlocked();
     await transition('background');
     failNextUnlock();
-    jest.setSystemTime(Date.now() - MIN);
+    mockClock.value = 1;
     await transition('active');
     expect(locked()).toBe(true);
     expect(GracePin.has()).toBe(false);

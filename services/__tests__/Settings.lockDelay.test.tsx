@@ -1,5 +1,6 @@
 import React, { act } from 'react';
 import type { ReactTestInstance, ReactTestRenderer } from 'react-test-renderer';
+import { AppState } from 'react-native';
 import SettingsScreen from '../../app/settings';
 import BiometricService from '../BiometricService';
 import { isRecord } from '../guards';
@@ -54,6 +55,7 @@ describe('Settings lock row', () => {
   beforeEach(async () => {
     resetLockDelayForTests();
     jest.clearAllMocks();
+    AppState.currentState = 'active';
     jest.spyOn(BiometricService, 'isDeviceLoginReady').mockResolvedValue(false);
     await i18n.changeLanguage('en');
     await act(async () => {
@@ -108,13 +110,49 @@ describe('Settings lock row', () => {
     expect(all).toContain('Sending from the wallet always asks for your PIN.');
   });
 
-  it('applies a choice at once and closes the list', async () => {
+  const choose = async (name: string) => {
     await press(row());
-    const five = options().find(node => textOf(node) === 'After 5 minutes');
-    if (!five) throw new Error('Missing choice');
-    await press(five);
+    const option = options().find(node => textOf(node) === name);
+    if (!option) throw new Error(`Missing ${name}`);
+    await press(option);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+  };
+
+  it('asks for device authentication before raising from right away, then applies the choice', async () => {
+    const authenticate = jest.spyOn(BiometricService, 'authenticate').mockResolvedValue({ success: true });
+    await choose('After 5 minutes');
+    expect(authenticate).toHaveBeenCalledTimes(1);
     expect(getLockDelayChoice()).toBe('5m');
     expect(options()).toHaveLength(0);
     expect(textOf(row())).toContain('After 5 minutes');
+  });
+
+  it('asks again when raising from 1 to 5 minutes', async () => {
+    const authenticate = jest.spyOn(BiometricService, 'authenticate').mockResolvedValue({ success: true });
+    await choose('After 1 minute');
+    await choose('After 5 minutes');
+    expect(authenticate).toHaveBeenCalledTimes(2);
+    expect(getLockDelayChoice()).toBe('5m');
+  });
+
+  it.each([
+    ['cancelled', { success: false, cancelled: true }],
+    ['failed', { success: false }],
+  ])('stores nothing and keeps showing the old value when the check is %s', async (_name, result) => {
+    jest.spyOn(BiometricService, 'authenticate').mockResolvedValue(result);
+    await choose('After 5 minutes');
+    expect(getLockDelayChoice()).toBe('immediate');
+    expect(textOf(row())).toContain('Right away');
+    expect(textOf(row())).not.toContain('After 5 minutes');
+  });
+
+  it('lowers the delay with no prompt', async () => {
+    const authenticate = jest.spyOn(BiometricService, 'authenticate').mockResolvedValue({ success: true });
+    await choose('After 5 minutes');
+    authenticate.mockClear();
+    await choose('After 1 minute');
+    await choose('Right away');
+    expect(authenticate).not.toHaveBeenCalled();
+    expect(getLockDelayChoice()).toBe('immediate');
   });
 });

@@ -46,6 +46,7 @@ jest.mock('../Logger', () => ({
 }));
 
 import NativeBridge, { type BridgeMessage } from '../NativeBridge';
+import * as Clipboard from 'expo-clipboard';
 import { GracePin } from '../GracePin';
 import { malformed } from '../../test-utils/malformed';
 
@@ -163,5 +164,63 @@ describe('NativeBridge hand-back of the PIN inside the lock delay', () => {
     await handleBridge(malformed<BridgeMessage>({ type: 'LOCK_AFTER', payload: { value: '5m' } }));
     await handleBridge({ type: 'LOG', payload: { key: 'native_wallet_lock_after', value: '5m' } });
     expect(send.mock.calls).toHaveLength(0);
+  });
+
+  describe('while the app is away inside the delay', () => {
+    it('opens no camera, as in the locked state, and opens one after the hold is released', async () => {
+      const onScan = jest.fn();
+      NativeBridge.onQRScanRequest(onScan);
+      await handleBridge({ type: 'SCAN_QR' });
+      expect(onScan).toHaveBeenCalledTimes(1);
+      onScan.mockClear();
+
+      NativeBridge.abandonOnLeave();
+      await handleBridge({ type: 'SCAN_QR' });
+      expect(onScan).not.toHaveBeenCalled();
+
+      NativeBridge.releaseAwayHold();
+      await handleBridge({ type: 'SCAN_QR' });
+      expect(onScan).toHaveBeenCalledTimes(1);
+
+      // The locked state gives the same answer.
+      onScan.mockClear();
+      NativeBridge.invalidateAuthorization();
+      await handleBridge({ type: 'SCAN_QR' });
+      expect(onScan).not.toHaveBeenCalled();
+    });
+
+    it('drops a page message that the locked state drops', async () => {
+      const copied = () => jest.mocked(Clipboard).setStringAsync.mock.calls.length;
+      const before = copied();
+      NativeBridge.abandonOnLeave();
+      await handleBridge({ type: 'COPY_TO_CLIPBOARD', payload: { text: 'hello' } });
+      expect(copied()).toBe(before);
+      NativeBridge.releaseAwayHold();
+      await handleBridge({ type: 'COPY_TO_CLIPBOARD', payload: { text: 'hello' } });
+      expect(copied()).toBe(before + 1);
+    });
+
+    it('holds a dApp show request and releases it on return, as an unlock would', async () => {
+      const show = jest.fn();
+      NativeBridge.onDAppShowWebView(show);
+      NativeBridge.abandonOnLeave();
+      await handleBridge({ type: 'DAPP_SHOW_WEBVIEW' });
+      expect(show).not.toHaveBeenCalled();
+      NativeBridge.releaseAwayHold();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(show).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not release a held request after a lock', async () => {
+      const show = jest.fn();
+      NativeBridge.onDAppShowWebView(show);
+      NativeBridge.abandonOnLeave();
+      await handleBridge({ type: 'DAPP_SHOW_WEBVIEW' });
+      NativeBridge.invalidateAuthorization();
+      NativeBridge.releaseAwayHold();
+      await Promise.resolve();
+      expect(show).not.toHaveBeenCalled();
+    });
   });
 });

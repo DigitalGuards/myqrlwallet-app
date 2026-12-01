@@ -94,15 +94,22 @@ export default function WalletScreen() {
   // Mirrors of render state for the background lock, which outlives renders.
   const isAuthorizedRef = useRef(false);
   const documentErrorRef = useRef<string | null>(null);
+  // True when the last unlock went through Device Login, so a return inside the
+  // delay that holds no PIN cannot resume the unlocked state.
+  const deviceLoginUnlocked = useRef(false);
+  // The lock being decided came from leaving under a delay: keep the moment the
+  // app was left for the long-absence loading screen.
+  const leftUnderGrace = useRef(false);
   useEffect(() => {
     isAuthorizedRef.current = isAuthorized;
     documentErrorRef.current = documentError;
   }, [isAuthorized, documentError]);
 
-  // With a "lock after" delay, the PIN that unlocked the wallet is held in
-  // memory only, bound to the loaded page, so it can be handed back on return.
+  // The PIN that unlocked the wallet is held in memory only, bound to the
+  // loaded page, so it can be handed back on return inside a lock delay.
+  // Every unlock path remembers it, whatever the delay is at that moment, and
+  // a lock clears it.
   const rememberUnlockPin = useCallback((pin: string) => {
-    if (getLockDelayMs() <= 0) return;
     GracePin.remember(pin, NativeBridge.captureDocumentBinding());
   }, []);
 
@@ -185,6 +192,8 @@ export default function WalletScreen() {
         result.pin &&
         NativeBridge.sendUnlockWithPinForContext(result.pin, context)
       ) {
+        deviceLoginUnlocked.current = true;
+        rememberUnlockPin(result.pin);
         Logger.debug('WalletScreen', 'Device Login succeeded');
       } else {
         Logger.debug('WalletScreen', 'Device Login failed, cancelled, or became stale');
@@ -197,7 +206,7 @@ export default function WalletScreen() {
       if (mounted.current) setIsDeviceAuthenticating(false);
       resumePendingReauth();
     }
-  }, [resumePendingReauth, showBiometricOffNudge]);
+  }, [rememberUnlockPin, resumePendingReauth, showBiometricOffNudge]);
 
   // Handle PIN modal submission
   const handlePinSubmit = useCallback(async (pin: string) => {
@@ -272,6 +281,10 @@ export default function WalletScreen() {
   // Handle QR scan request from web
   const handleQRScanRequest = useCallback((request: NativeQrScanRequest) => {
     Logger.debug('WalletScreen', 'QR scan requested from web');
+    if (AppState.currentState !== 'active') {
+      NativeBridge.sendQRCancelled(request);
+      return;
+    }
     activeQrScan.current = request;
     setQrScanRequest(request);
   }, []);
@@ -452,6 +465,7 @@ export default function WalletScreen() {
 
           if (result.success && result.pin && isAttemptCurrent()) {
             const pending = { pin: result.pin, context };
+            deviceLoginUnlocked.current = true;
             if (NativeBridge.sendUnlockWithPinIfReady(result.pin, context)) {
               rememberUnlockPin(result.pin);
             } else {
@@ -477,6 +491,7 @@ export default function WalletScreen() {
           SeedStorageService.wasBiometricPromptShown(),
         ]);
         if (!isAttemptCurrent()) return;
+        deviceLoginUnlocked.current = false;
         setIsAuthorized(true);
         if (deviceLoginAvailable && !promptAlreadyShown) promptDeviceLoginSetup();
       } catch (error) {
@@ -613,7 +628,8 @@ export default function WalletScreen() {
     setIsUnlocking(false);
     setIsAuthorized(false);
     closeQrScanner();
-    backgroundedAt.current = Date.now();
+    if (!leftUnderGrace.current || backgroundedAt.current === null) backgroundedAt.current = Date.now();
+    leftUnderGrace.current = false;
     // Don't reset web app ready - WebView is always mounted (off-screen) and maintains state
   }, [closeQrScanner]);
 
@@ -639,6 +655,7 @@ export default function WalletScreen() {
     setIsUnlocking(false);
     closeQrScanner();
     backgroundedAt.current = Date.now();
+    leftUnderGrace.current = true;
     setCoverVisible(true);
   }, [closeQrScanner]);
 
@@ -665,8 +682,16 @@ export default function WalletScreen() {
   // A page that was reloaded or is not ready cannot take it, and the lock runs.
   const resumeWithinGrace = useCallback((): boolean => {
     const held = GracePin.peek();
-    if (!held) return true;
-    return NativeBridge.sendUnlockWithPinForDocument(held.pin, held);
+    // Device Login is on and no PIN is held: the page could not sign without
+    // a prompt, so the full lock runs.
+    if (!held) {
+      if (deviceLoginUnlocked.current) return false;
+    } else if (!NativeBridge.sendUnlockWithPinForDocument(held.pin, held)) {
+      return false;
+    }
+    leftUnderGrace.current = false;
+    NativeBridge.releaseAwayHold();
+    return true;
   }, []);
 
   // The lock outlives renders: its callbacks are read through this ref so the

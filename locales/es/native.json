@@ -58,6 +58,8 @@
     "lockAfterNote": "La billetera permanece desbloqueada este tiempo después de que salgas de la app. Durante ese tiempo se pueden aprobar solicitudes de dApps sin {{method}}. Enviar desde la billetera siempre pide tu PIN.",
     "lockMethodIOS": "Face ID, Touch ID o el código del dispositivo",
     "lockMethodAndroid": "huella, rostro o bloqueo de pantalla",
+    "lockRaisePrompt": "Autentícate para mantener la billetera desbloqueada más tiempo",
+    "lockNotChanged": "Ajuste de bloqueo sin cambios",
     "changePin": "Cambiar PIN",
     "changePinHint": "Actualiza el PIN que cifra tu semilla",
     "connections": "Conexiones",

@@ -368,6 +368,9 @@ class NativeBridge {
   private pendingDocumentChallenges = new Map<string, PendingDocumentChallenge>();
   private authorizationGeneration = 0;
   private nativeAuthorized = false;
+  // The app is away and the lock is held back by the delay. Messages from the
+  // page are held or dropped exactly as in the locked state.
+  private awayHold = false;
   private authorizedSyncDocumentGeneration = -1;
   private authorizedSyncPromise: Promise<void> | null = null;
   private pendingDAppDisconnects = new Map<string, PendingDAppDisconnect>();
@@ -472,6 +475,7 @@ class NativeBridge {
 
   invalidateAuthorization(options: { preservePendingDAppIntent?: boolean } = {}): void {
     GracePin.clear();
+    this.awayHold = false;
     this.sendAppLocked();
     this.nativeAuthorized = false;
     this.authorizationGeneration += 1;
@@ -490,6 +494,20 @@ class NativeBridge {
   abandonOnLeave(): void {
     this.cancelPendingPinVerification('The app was left');
     this.pendingQrScan = null;
+    this.awayHold = true;
+  }
+
+  /**
+   * The app returned inside the delay. Page messages are accepted again, and
+   * what an unlock would release is released.
+   */
+  releaseAwayHold(): void {
+    if (!this.awayHold) return;
+    this.awayHold = false;
+    if (this.nativeAuthorized && this.isWebAppReady) {
+      this.flushPendingDAppIntent();
+      this.flushHeldDAppEvents();
+    }
   }
 
   /** The loaded wallet page a PIN may be handed to again, or null before it is ready. */
@@ -743,6 +761,7 @@ class NativeBridge {
     Logger.debug('NativeBridge', 'Resetting web app ready state');
     Diagnostics.event('NativeBridge', 'web document reset');
     GracePin.clear();
+    this.awayHold = false;
     this.isWebAppReady = false;
     this.languageAwaitingEcho = null;
     this.lastThemeSent = null;
@@ -1145,7 +1164,7 @@ class NativeBridge {
         ? this.pendingPinVerification
         : null;
     if (
-      !this.nativeAuthorized &&
+      (!this.nativeAuthorized || this.awayHold) &&
       !LOCKED_ALLOWED_MESSAGE_TYPES.has(type) &&
       !lockedPinVerification
     ) {

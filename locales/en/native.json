@@ -58,6 +58,8 @@
     "lockAfterNote": "The wallet stays unlocked for this long after you leave the app. During that time dApp requests can be approved without {{method}}. Sending from the wallet always asks for your PIN.",
     "lockMethodIOS": "Face ID, Touch ID, or passcode",
     "lockMethodAndroid": "fingerprint, face, or screen lock",
+    "lockRaisePrompt": "Authenticate to keep the wallet unlocked for longer",
+    "lockNotChanged": "Lock setting not changed",
     "changePin": "Change PIN",
     "changePinHint": "Update the PIN that encrypts your seed",
     "connections": "Connections",

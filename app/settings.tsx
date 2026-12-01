@@ -336,9 +336,31 @@ export default function SettingsScreen() {
     NativeBridge.sendDisplayPrefs({ [key]: value });
   };
 
-  const handleLockChoice = (choice: LockDelayChoice) => {
+  // A longer delay keeps the wallet open for longer, so raising it passes the
+  // same device authentication as turning off Device Login. Lowering needs none.
+  const handleLockChoice = async (choice: LockDelayChoice) => {
     setLockListOpen(false);
-    void setLockDelay(choice);
+    if (choice === lockChoice) return;
+    if (lockDelayChoices.indexOf(choice) < lockDelayChoices.indexOf(lockChoice)) {
+      void setLockDelay(choice);
+      return;
+    }
+    const action = beginSecurityAction();
+    if (!action) return;
+    const authResult = await BiometricService.authenticate(
+      t('settings.lockRaisePrompt'),
+      () => isSecurityActionBound(action),
+    );
+    if (!authResult.success) {
+      if (!authResult.cancelled && mounted.current && focused.current) {
+        Alert.alert(t('settings.lockNotChanged'), t('settings.authIncomplete'));
+      }
+      return;
+    }
+    if (!(await waitForForegroundAuthorization(() => isSecurityActionBound(action)))) return;
+    if (!isSecurityActionCurrent(action)) return;
+    invalidateSecurityActions();
+    await setLockDelay(choice);
   };
 
   const handleLanguageChoice = (language: Language) => {
@@ -822,7 +844,7 @@ export default function SettingsScreen() {
                     activeOpacity={0.6}
                     accessibilityRole="radio"
                     accessibilityState={{ checked: choice === lockChoice }}
-                    onPress={() => handleLockChoice(choice)}
+                    onPress={() => { void handleLockChoice(choice); }}
                   >
                     <View style={styles.languageOption}>
                       <Text style={styles.rowTitle}>{t(LOCK_DELAY_LABEL_KEYS[choice])}</Text>

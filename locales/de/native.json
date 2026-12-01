@@ -58,6 +58,8 @@
     "lockAfterNote": "Die Wallet bleibt so lange entsperrt, nachdem du die App verlassen hast. In dieser Zeit können dApp-Anfragen ohne {{method}} bestätigt werden. Beim Senden aus der Wallet wird immer nach deiner PIN gefragt.",
     "lockMethodIOS": "Face ID, Touch ID oder Gerätecode",
     "lockMethodAndroid": "Fingerabdruck, Gesicht oder Bildschirmsperre",
+    "lockRaisePrompt": "Authentifiziere dich, damit die Wallet länger entsperrt bleibt",
+    "lockNotChanged": "Sperreinstellung nicht geändert",
     "changePin": "PIN ändern",
     "changePinHint": "Die PIN ändern, mit der der Seed verschlüsselt wird",
     "connections": "Verbindungen",

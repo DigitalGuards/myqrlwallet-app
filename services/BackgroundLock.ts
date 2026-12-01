@@ -1,4 +1,5 @@
 import type { AppStateStatus } from 'react-native';
+import { sleepClockMs } from '../modules/sleep-clock';
 
 const IOS_INACTIVE_TIMEOUT_MS = 300;
 
@@ -34,25 +35,12 @@ interface BackgroundLockOptions {
    * the lock runs.
    */
   onResume?: () => boolean;
-  /** Wall clock in milliseconds. */
-  now?: () => number;
-  /** Monotonic clock in milliseconds, or null when the platform has none. */
-  monotonicNow?: () => number | null;
-}
-
-interface Departure {
-  wall: number;
-  mono: number | null;
-}
-
-function defaultMonotonic(): number | null {
-  try {
-    return typeof performance !== 'undefined' && typeof performance.now === 'function'
-      ? performance.now()
-      : null;
-  } catch {
-    return null;
-  }
+  /**
+   * Milliseconds from a clock that keeps counting while the device sleeps and
+   * does not change when the wall clock is set (the SleepClock module), or
+   * null when it cannot be read. The lock decision uses this clock alone.
+   */
+  clockMs?: () => number | null;
 }
 
 /**
@@ -62,18 +50,18 @@ function defaultMonotonic(): number | null {
  * Trigger points are the same as without a delay: the app reaches
  * `background`, or on iOS it stays `inactive` for 300 ms outside an
  * authentication prompt. With a delay, a quiet session does not lock at a
- * trigger point. It runs `onLeave`, waits, and decides on return from the wall
- * clock and the monotonic clock. A timer may lock earlier while JavaScript
+ * trigger point. It runs `onLeave`, waits, and decides on return from one clock
+ * that counts device sleep. A timer may lock earlier while JavaScript
  * still runs, but the check on return is what the decision rests on.
  */
 export function createBackgroundLock(options: BackgroundLockOptions) {
   const getDelay = options.getLockDelayMs ?? (() => 0);
-  const now = options.now ?? (() => Date.now());
-  const mono = options.monotonicNow ?? defaultMonotonic;
+  const clock = options.clockMs ?? sleepClockMs;
 
   let inactiveTimer: ReturnType<typeof setTimeout> | null = null;
   let delayTimer: ReturnType<typeof setTimeout> | null = null;
-  let departure: Departure | null = null;
+  // The clock reading when the app left active. Null: no reading, so the lock runs.
+  let departure: number | null = null;
   // True from the trigger point that was held back until the app is active again.
   let pending = false;
 
@@ -91,18 +79,10 @@ export function createBackgroundLock(options: BackgroundLockOptions) {
     }
   };
 
-  const stamp = (): Departure => ({ wall: now(), mono: mono() });
-
-  /** Time away reached the delay, or a clock is not trustworthy. */
-  const isExpired = (since: Departure, delayMs: number): boolean => {
-    const wallAway = now() - since.wall;
-    if (wallAway < 0 || wallAway >= delayMs) return true;
-    const monoNow = mono();
-    if (monoNow !== null && since.mono !== null) {
-      const monoAway = monoNow - since.mono;
-      if (monoAway < 0 || monoAway >= delayMs) return true;
-    }
-    return false;
+  /** Time away reached the delay, or the clock cannot be read or went backwards. */
+  const isExpired = (since: number, delayMs: number): boolean => {
+    const current = clock();
+    return current === null || current < since || current - since >= delayMs;
   };
 
   const lockNow = () => {
@@ -112,12 +92,9 @@ export function createBackgroundLock(options: BackgroundLockOptions) {
     options.onLock();
   };
 
-  const remainingMs = (since: Departure, delayMs: number): number => {
-    const wallLeft = delayMs - (now() - since.wall);
-    const monoNow = mono();
-    const monoLeft =
-      monoNow !== null && since.mono !== null ? delayMs - (monoNow - since.mono) : wallLeft;
-    return Math.max(0, Math.min(wallLeft, monoLeft));
+  const remainingMs = (since: number, delayMs: number): number => {
+    const current = clock();
+    return current === null ? 0 : Math.max(0, delayMs - (current - since));
   };
 
   const armDelayTimer = () => {
@@ -197,7 +174,7 @@ export function createBackgroundLock(options: BackgroundLockOptions) {
         departure = null;
         return;
       }
-      if (previous === 'active') departure = stamp();
+      if (previous === 'active') departure = getDelay() > 0 ? clock() : null;
 
       // Background always revokes authorization, including an interrupted
       // biometric prompt. Its eventual result is invalidated by the lock.
