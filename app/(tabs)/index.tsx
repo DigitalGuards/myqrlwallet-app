@@ -27,6 +27,8 @@ import NativeBridge, { type NativeSecurityContext, type NativeQrScanRequest } fr
 import Logger from '../../services/Logger';
 import Diagnostics from '../../services/Diagnostics';
 import { createBackgroundLock } from '../../services/BackgroundLock';
+import { GracePin } from '../../services/GracePin';
+import { getLockDelayMs, subscribeLockDelay } from '../../services/LockDelay';
 import EmbeddedRouteIntent from '../../services/EmbeddedRouteIntent';
 import { waitForForegroundAuthorization } from '../../services/ForegroundAuthorization';
 import { router, useFocusEffect, useIsFocused, usePathname } from 'expo-router';
@@ -64,6 +66,9 @@ export default function WalletScreen() {
   // authorization effect never runs and the lock overlay would sit on top of
   // the only working way out, which is the WebView's own Retry.
   const [documentError, setDocumentError] = useState<string | null>(null);
+  // Covers the wallet while the app is away and the lock is held back by the
+  // "lock after" delay. It needs no authentication to leave.
+  const [coverVisible, setCoverVisible] = useState(false);
   const isFocused = useIsFocused();
   const pathname = usePathname();
   const appState = useRef(AppState.currentState);
@@ -86,6 +91,20 @@ export default function WalletScreen() {
   const initialDocumentStarted = useRef(false);
   const authAttemptGeneration = useRef(0);
   const mounted = useRef(true);
+  // Mirrors of render state for the background lock, which outlives renders.
+  const isAuthorizedRef = useRef(false);
+  const documentErrorRef = useRef<string | null>(null);
+  useEffect(() => {
+    isAuthorizedRef.current = isAuthorized;
+    documentErrorRef.current = documentError;
+  }, [isAuthorized, documentError]);
+
+  // With a "lock after" delay, the PIN that unlocked the wallet is held in
+  // memory only, bound to the loaded page, so it can be handed back on return.
+  const rememberUnlockPin = useCallback((pin: string) => {
+    if (getLockDelayMs() <= 0) return;
+    GracePin.remember(pin, NativeBridge.captureDocumentBinding());
+  }, []);
 
   useEffect(() => {
     mounted.current = true;
@@ -433,7 +452,9 @@ export default function WalletScreen() {
 
           if (result.success && result.pin && isAttemptCurrent()) {
             const pending = { pin: result.pin, context };
-            if (!NativeBridge.sendUnlockWithPinIfReady(result.pin, context)) {
+            if (NativeBridge.sendUnlockWithPinIfReady(result.pin, context)) {
+              rememberUnlockPin(result.pin);
+            } else {
               pendingUnlockPin.current = pending;
             }
             setIsAuthorized(true);
@@ -487,6 +508,7 @@ export default function WalletScreen() {
     isAuthorized,
     isFocused,
     promptDeviceLoginSetup,
+    rememberUnlockPin,
     resumePendingReauth,
     showBiometricOffNudge,
   ]);
@@ -539,7 +561,9 @@ export default function WalletScreen() {
             return;
           }
 
-          if (!NativeBridge.sendUnlockWithPinIfReady(pin, context)) {
+          if (NativeBridge.sendUnlockWithPinIfReady(pin, context)) {
+            rememberUnlockPin(pin);
+          } else {
             pendingUnlockPin.current = { pin, context };
           }
           manualRetryRequired.current = false;
@@ -559,12 +583,13 @@ export default function WalletScreen() {
       'wallet.unlock',
       'wallet.unlockPin',
     );
-  }, [showPinModal]);
+  }, [showPinModal, rememberUnlockPin]);
 
   // Helper to mark app as needing re-auth
   const markForReauth = useCallback(() => {
     Logger.debug('WalletScreen', 'App backgrounded, marking for re-auth');
     Diagnostics.event('WalletScreen', 'app backgrounded, re-auth required');
+    GracePin.clear();
     manualRetryRequired.current =
       manualRetryRequired.current ||
       isAuthenticating.current ||
@@ -592,6 +617,65 @@ export default function WalletScreen() {
     // Don't reset web app ready - WebView is always mounted (off-screen) and maintains state
   }, [closeQrScanner]);
 
+  // The part of the lock that never waits for the "lock after" delay. It runs
+  // when the app is left with the wallet unlocked and quiet. Each line ends
+  // something that must not outlive the moment the app was left:
+  //  - the generation bump cancels any native attempt bound to it
+  //  - the PIN check, the pending PIN verification and the scan result are abandoned
+  //  - pending security operations (PIN change, Device Login setup) are dropped
+  //  - a PIN waiting for the page is dropped, the PIN dialog and QR scanner close
+  // Only "the wallet is unlocked" waits: isAuthorized, the native authorization
+  // and the PIN held for the delay stay as they are.
+  const leaveForGrace = useCallback(() => {
+    Diagnostics.event('WalletScreen', 'app left, lock held back by the lock delay');
+    authAttemptGeneration.current += 1;
+    pinVerificationGeneration.current = null;
+    setIsVerifyingPin(false);
+    NativeBridge.abandonOnLeave();
+    BiometricService.clearPendingSecurityOperations('lock');
+    pendingUnlockPin.current = null;
+    setPinModalVisible(false);
+    setPendingPinAction(null);
+    setIsUnlocking(false);
+    closeQrScanner();
+    backgroundedAt.current = Date.now();
+    setCoverVisible(true);
+  }, [closeQrScanner]);
+
+  // Nothing may wait when anything is in progress or the session is not a
+  // plain unlocked one. Then the full lock runs at the trigger point.
+  const isSessionQuiet = useCallback(
+    () =>
+      isAuthorizedRef.current &&
+      documentErrorRef.current === null &&
+      !needsReauth.current &&
+      !manualRetryRequired.current &&
+      !isAuthenticating.current &&
+      pinVerificationGeneration.current === null &&
+      pendingUnlockPin.current === null &&
+      !pinChangeTriggered.current &&
+      !deviceLoginSetupTriggered.current &&
+      !BiometricService.hasPendingPinChange() &&
+      !BiometricService.hasPendingDeviceLoginSetup() &&
+      NativeBridge.getIsWebAppReady(),
+    [],
+  );
+
+  // Return inside the delay: hand the held PIN to the same loaded page again.
+  // A page that was reloaded or is not ready cannot take it, and the lock runs.
+  const resumeWithinGrace = useCallback((): boolean => {
+    const held = GracePin.peek();
+    if (!held) return true;
+    return NativeBridge.sendUnlockWithPinForDocument(held.pin, held);
+  }, []);
+
+  // The lock outlives renders: its callbacks are read through this ref so the
+  // away record survives a change of callback identity.
+  const lockCallbacks = useRef({ markForReauth, leaveForGrace, isSessionQuiet, resumeWithinGrace });
+  useEffect(() => {
+    lockCallbacks.current = { markForReauth, leaveForGrace, isSessionQuiet, resumeWithinGrace };
+  }, [markForReauth, leaveForGrace, isSessionQuiet, resumeWithinGrace]);
+
   // Auto-lock app when it goes to background
   // Platform-specific handling for iOS lifecycle quirks
   useEffect(() => {
@@ -599,13 +683,19 @@ export default function WalletScreen() {
       isIOS: Platform.OS === 'ios',
       getCurrentState: () => AppState.currentState,
       isAuthenticating: () => BiometricService.isAuthenticationTransitionActive(),
-      onLock: markForReauth,
+      onLock: () => lockCallbacks.current.markForReauth(),
+      getLockDelayMs,
+      subscribeLockDelay,
+      isQuiet: () => lockCallbacks.current.isSessionQuiet(),
+      onLeave: () => lockCallbacks.current.leaveForGrace(),
+      onResume: () => lockCallbacks.current.resumeWithinGrace(),
     });
     const unsubscribeAuthentication = BiometricService.onAuthenticationPromptSettled(
       () => backgroundLock.onAuthenticationSettled(),
     );
     const subscription = AppState.addEventListener('change', (nextAppState: AppStateStatus) => {
       backgroundLock.onChange(appState.current, nextAppState);
+      if (nextAppState === 'active') setCoverVisible(false);
 
       // A previously unlocked session may authenticate once when it returns.
       if (appState.current !== 'active' && nextAppState === 'active') {
@@ -622,7 +712,7 @@ export default function WalletScreen() {
       unsubscribeAuthentication();
       backgroundLock.dispose();
     };
-  }, [markForReauth, resumePendingReauth]);
+  }, [resumePendingReauth]);
 
   // Handle WebView load
   // Device Login auth is already handled in authCheck effect, which stores PIN in pendingUnlockPin
@@ -674,7 +764,9 @@ export default function WalletScreen() {
     const pendingUnlock = pendingUnlockPin.current;
     if (pendingUnlock) {
       Logger.debug('WalletScreen', 'Sending pending unlock PIN to web');
-      NativeBridge.sendUnlockWithPinForContext(pendingUnlock.pin, pendingUnlock.context);
+      if (NativeBridge.sendUnlockWithPinForContext(pendingUnlock.pin, pendingUnlock.context)) {
+        rememberUnlockPin(pendingUnlock.pin);
+      }
       pendingUnlockPin.current = null;
     }
 
@@ -719,7 +811,7 @@ export default function WalletScreen() {
         );
       }
     }
-  }, []);
+  }, [rememberUnlockPin]);
 
   // Register WEB_APP_READY handler
   useEffect(() => {
@@ -901,6 +993,17 @@ export default function WalletScreen() {
             </RNView>
           ) : null}
         </RNView>
+      )}
+      {/* Same opaque cover as the lock, shown while the app is away and the
+          lock is held back by the delay. It leaves on return with no check. */}
+      {coverVisible && isAuthorized && documentError === null && (
+        <RNView
+          style={styles.lockOverlay}
+          pointerEvents="auto"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          testID="wallet-privacy-cover"
+        />
       )}
       <PinEntryModal
         visible={pinModalVisible}

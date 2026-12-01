@@ -1,7 +1,7 @@
 import { i18n, t } from '../i18n';
 import { isLanguage, languageNames, supportedLanguages, type Language } from '../i18n/languages';
 import { useNativeLanguage } from '../i18n/useNativeLanguage';
-import React, { useEffect, useLayoutEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useState, useCallback, useRef, useSyncExternalStore } from 'react';
 import {
   StyleSheet,
   Switch,
@@ -27,6 +27,14 @@ import SeedStorageService from '../services/SeedStorageService';
 import ScreenSecurityService from '../services/ScreenSecurityService';
 import NativeBridge, { type NativeSecurityContext } from '../services/NativeBridge';
 import { createBackgroundLock } from '../services/BackgroundLock';
+import {
+  getLockDelayChoice,
+  getLockDelayMs,
+  lockDelayChoices,
+  setLockDelay,
+  subscribeLockDelay,
+  type LockDelayChoice,
+} from '../services/LockDelay';
 import { waitForForegroundAuthorization } from '../services/ForegroundAuthorization';
 import { ChangePinOverlay } from '../components/ChangePinOverlay';
 import { PinEntryModal } from '../components/PinEntryModal';
@@ -68,6 +76,12 @@ function colorsFor(p: NativePalette) {
   };
 }
 const useC = createThemed(colorsFor);
+
+const LOCK_DELAY_LABEL_KEYS = {
+  immediate: 'settings.lockAfterImmediate',
+  '1m': 'settings.lockAfter1m',
+  '5m': 'settings.lockAfter5m',
+} as const satisfies Record<LockDelayChoice, string>;
 
 const THEME_LABEL_KEYS = {
   dark: 'settings.themeDark',
@@ -179,6 +193,8 @@ export default function SettingsScreen() {
   const [deviceLoginAction, setDeviceLoginAction] = useState<SettingsSecurityAction | null>(null);
   const [dappConnectionCount, setDappConnectionCount] = useState(0);
   const [languageListOpen, setLanguageListOpen] = useState(false);
+  const [lockListOpen, setLockListOpen] = useState(false);
+  const lockChoice = useSyncExternalStore(subscribeLockDelay, getLockDelayChoice);
   const currentLanguage: Language = isLanguage(i18n.language) ? i18n.language : 'en';
   const appVersion = Constants.expoConfig?.version || '1.0.0';
   // Which wallet the app is running and, when it ships one, which frontend
@@ -235,6 +251,9 @@ export default function SettingsScreen() {
       getCurrentState: () => AppState.currentState,
       isAuthenticating: () => BiometricService.isAuthenticationTransitionActive(),
       onLock: invalidateSecurityActions,
+      getLockDelayMs,
+      subscribeLockDelay,
+      onLeave: invalidateSecurityActions,
     });
     const unsubscribeAuthorization = NativeBridge.onAuthorizationInvalidated(invalidateSecurityActions);
     const unsubscribePrompt = BiometricService.onAuthenticationPromptSettled(
@@ -315,6 +334,11 @@ export default function SettingsScreen() {
     setPreferences(updatedPreferences);
     await WebViewService.saveUserPreferences(updatedPreferences);
     NativeBridge.sendDisplayPrefs({ [key]: value });
+  };
+
+  const handleLockChoice = (choice: LockDelayChoice) => {
+    setLockListOpen(false);
+    void setLockDelay(choice);
   };
 
   const handleLanguageChoice = (language: Language) => {
@@ -771,6 +795,57 @@ export default function SettingsScreen() {
           )}
           {hasWallet && (
             <Row
+              icon="timer-outline"
+              tint={C.teal}
+              title={t('settings.lockAfter')}
+              subtitle={t('settings.lockAfterHint')}
+              right={
+                <View style={styles.rowRightInline}>
+                  <Text style={styles.languageValue}>{t(LOCK_DELAY_LABEL_KEYS[lockChoice])}</Text>
+                  <Ionicons
+                    name={lockListOpen ? 'chevron-up' : 'chevron-down'}
+                    size={18}
+                    color={C.chevron}
+                  />
+                </View>
+              }
+              onPress={() => setLockListOpen((open) => !open)}
+              expanded={lockListOpen}
+            />
+          )}
+          {hasWallet && lockListOpen ? (
+            <View accessibilityRole="radiogroup">
+              {lockDelayChoices.map((choice, index) => (
+                <React.Fragment key={choice}>
+                  {index > 0 ? <View style={styles.divider} /> : null}
+                  <TouchableOpacity
+                    activeOpacity={0.6}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: choice === lockChoice }}
+                    onPress={() => handleLockChoice(choice)}
+                  >
+                    <View style={styles.languageOption}>
+                      <Text style={styles.rowTitle}>{t(LOCK_DELAY_LABEL_KEYS[choice])}</Text>
+                      {choice === lockChoice ? (
+                        <Ionicons name="checkmark" size={20} color={C.brandBlue} />
+                      ) : null}
+                    </View>
+                  </TouchableOpacity>
+                </React.Fragment>
+              ))}
+              <View style={styles.divider} />
+              <Text style={styles.lockNote}>
+                {t('settings.lockAfterNote', {
+                  method: Platform.select({
+                    ios: t('settings.lockMethodIOS'),
+                    default: t('settings.lockMethodAndroid'),
+                  }),
+                })}
+              </Text>
+            </View>
+          ) : null}
+          {hasWallet && (
+            <Row
               icon="keypad"
               tint={C.pinBlue}
               iconColor={C.brandBlueForeground}
@@ -994,6 +1069,14 @@ const useStyles = createThemedStyles((p) => {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  lockNote: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: C.textSecondary,
+    paddingVertical: 12,
+    paddingLeft: 60,
+    paddingRight: 14,
   },
   languageValue: {
     fontSize: 14,
