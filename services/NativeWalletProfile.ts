@@ -226,6 +226,9 @@ export const NATIVE_WEBVIEW_INJECTED_OBJECT = Object.freeze({
     // This build sends APP_LOCKED on every lock, so the page may keep an injected
     // Device Login PIN across inactive/active transitions.
     appLockedSignal: true,
+    // The page may send CONNECT_DIAGNOSTIC reports (a fixed vocabulary the app
+    // records in its diagnostics). The page sends nothing without this flag.
+    connectDiagnostics: true,
   }),
 });
 

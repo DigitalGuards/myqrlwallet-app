@@ -580,8 +580,11 @@ export default function SettingsScreen() {
     );
   };
 
-  // User-initiated only. The ring holds recent warnings, errors and lifecycle
-  // events with PINs, seeds, keys, pairing links and payloads already redacted.
+  // User-initiated only. The lifecycle ring holds recent warnings, errors and
+  // lifecycle events with PINs, seeds, keys, pairing links and payloads already
+  // redacted. A second ring of at most 300 dApp connection lines follows it,
+  // each built by the app from fixed lists of words, so the copied text has a
+  // fixed upper size.
   const copyDiagnostics = () => {
     Alert.alert(
       t('settings.diagnostics'),
