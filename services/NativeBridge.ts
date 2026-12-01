@@ -15,6 +15,7 @@ import { isQrlAddress } from './QrlAddress';
 import { isRecord } from './guards';
 import { NATIVE_WALLET_BLOCKCHAIN } from './NativeWalletProfile';
 import DeviceLoginState from './DeviceLoginState';
+import { GracePin, type GraceBinding } from './GracePin';
 import { isLanguage, type Language } from '../i18n/languages';
 import { applyLanguage, restoreLanguagePreference, savedLanguagePreference } from '../i18n/preference';
 import {
@@ -367,6 +368,9 @@ class NativeBridge {
   private pendingDocumentChallenges = new Map<string, PendingDocumentChallenge>();
   private authorizationGeneration = 0;
   private nativeAuthorized = false;
+  // The app is away and the lock is held back by the delay. Messages from the
+  // page are held or dropped exactly as in the locked state.
+  private awayHold = false;
   private authorizedSyncDocumentGeneration = -1;
   private authorizedSyncPromise: Promise<void> | null = null;
   private pendingDAppDisconnects = new Map<string, PendingDAppDisconnect>();
@@ -470,6 +474,8 @@ class NativeBridge {
   }
 
   invalidateAuthorization(options: { preservePendingDAppIntent?: boolean } = {}): void {
+    GracePin.clear();
+    this.awayHold = false;
     this.sendAppLocked();
     this.nativeAuthorized = false;
     this.authorizationGeneration += 1;
@@ -478,6 +484,55 @@ class NativeBridge {
     if (!options.preservePendingDAppIntent) this.cancelPendingDAppIntent();
     this.cancelPendingPinVerification('App authorization changed');
     this.notifyAuthorizationInvalidated();
+  }
+
+  /**
+   * End the work that must not outlive the moment the app is left, without
+   * touching the unlocked state: a PIN check waiting for the page and a QR
+   * scan waiting for a result. Used when the lock is held back by the delay.
+   */
+  abandonOnLeave(): void {
+    this.cancelPendingPinVerification('The app was left');
+    this.pendingQrScan = null;
+    this.awayHold = true;
+  }
+
+  /**
+   * The app returned inside the delay. Page messages are accepted again, and
+   * what an unlock would release is released.
+   */
+  releaseAwayHold(): void {
+    if (!this.awayHold) return;
+    this.awayHold = false;
+    if (this.nativeAuthorized && this.isWebAppReady) {
+      this.flushPendingDAppIntent();
+      this.flushHeldDAppEvents();
+    }
+  }
+
+  /** The loaded wallet page a PIN may be handed to again, or null before it is ready. */
+  captureDocumentBinding(): GraceBinding | null {
+    if (!this.isWebAppReady || this.activeDocumentId === null) return null;
+    return { documentGeneration: this.documentGeneration, documentId: this.activeDocumentId };
+  }
+
+  /**
+   * Hand a PIN to the page again after a return inside the lock delay. Only
+   * the same loaded document that was unlocked before the app was left, and
+   * only while the wallet is still unlocked.
+   */
+  sendUnlockWithPinForDocument(pin: string, binding: GraceBinding): boolean {
+    if (
+      !PIN_PATTERN.test(pin) ||
+      !this.nativeAuthorized ||
+      this.walletClearInProgress ||
+      !this.isWebAppReady ||
+      binding.documentGeneration !== this.documentGeneration ||
+      binding.documentId !== this.activeDocumentId
+    ) {
+      return false;
+    }
+    return this.sendUnlockWithPin(pin);
   }
 
   setNativeAuthorization(authorized: boolean): void {
@@ -705,6 +760,8 @@ class NativeBridge {
   resetWebAppReady() {
     Logger.debug('NativeBridge', 'Resetting web app ready state');
     Diagnostics.event('NativeBridge', 'web document reset');
+    GracePin.clear();
+    this.awayHold = false;
     this.isWebAppReady = false;
     this.languageAwaitingEcho = null;
     this.lastThemeSent = null;
@@ -774,6 +831,7 @@ class NativeBridge {
   /** Invalidate credential mutations before native wallet storage is wiped. */
   beginWalletClear(): void {
     if (this.walletClearInProgress) return;
+    GracePin.clear();
     this.sendAppLocked();
     this.walletClearInProgress = true;
     this.nativeAuthorized = false;
@@ -1106,7 +1164,7 @@ class NativeBridge {
         ? this.pendingPinVerification
         : null;
     if (
-      !this.nativeAuthorized &&
+      (!this.nativeAuthorized || this.awayHold) &&
       !LOCKED_ALLOWED_MESSAGE_TYPES.has(type) &&
       !lockedPinVerification
     ) {
@@ -1548,6 +1606,8 @@ class NativeBridge {
       }
 
       case 'PIN_CHANGED': {
+        // A PIN held for the lock delay no longer decrypts after a change.
+        GracePin.clear();
         const requestId = typeof payload?.requestId === 'string' ? payload.requestId : undefined;
         const pendingRequest = this.pendingPinChangeRequest;
         const callback = this.pinChangedCallback;
