@@ -16,6 +16,7 @@ import { isRecord } from './guards';
 import { NATIVE_WALLET_BLOCKCHAIN } from './NativeWalletProfile';
 import DeviceLoginState from './DeviceLoginState';
 import { GracePin, type GraceBinding } from './GracePin';
+import { formatConnectDiagnostic, parseConnectDiagnostic } from './ConnectDiagnostic';
 import { isLanguage, type Language } from '../i18n/languages';
 import { applyLanguage, restoreLanguagePreference, savedLanguagePreference } from '../i18n/preference';
 import {
@@ -182,6 +183,7 @@ export type WebToNativeMessageType =
   | 'DAPP_DISCONNECTED' // Notify native that a dApp disconnected
   | 'DAPP_DISCONNECT_RESPONSE' // Correlated durable dApp disconnect result
   | 'DAPP_HAPTIC' // Trigger haptic for dApp approve/reject
+  | 'CONNECT_DIAGNOSTIC' // Fixed-vocabulary report of what the dApp connection does
   | 'DAPP_RETURN'; // Bounce back to the dApp after approval (peer redirect)
 
 // Forced SET_THEME answers allowed per document in one window (see allowForcedThemeAnswer).
@@ -203,6 +205,9 @@ const LOCKED_ALLOWED_MESSAGE_TYPES: ReadonlySet<string> = new Set<WebToNativeMes
   // peer-leave grace ran out in the background) left the dApp list showing
   // a connection that was gone, with nothing to resend it.
   'DAPP_DISCONNECTED',
+  // Records one fixed-vocabulary line and changes nothing else, so it is
+  // accepted while locked and while away.
+  'CONNECT_DIAGNOSTIC',
 ]);
 
 /**
@@ -1266,6 +1271,13 @@ class NativeBridge {
           return;
         }
         this.handleTxConfirmed(txHash, txType);
+        break;
+      }
+
+      case 'CONNECT_DIAGNOSTIC': {
+        const parsed = parseConnectDiagnostic(payload);
+        if (parsed) Diagnostics.recordConnect(formatConnectDiagnostic(parsed));
+        else Diagnostics.countConnectInvalid();
         break;
       }
 
