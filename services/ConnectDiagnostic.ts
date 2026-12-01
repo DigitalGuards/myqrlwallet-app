@@ -86,6 +86,19 @@ export function parseConnectDiagnostic(payload: Record<string, unknown> | undefi
   return line;
 }
 
+/**
+ * The longest line formatConnectDiagnostic can produce: the longest event with
+ * a tag, the largest n and the longest code that event allows. It bounds the
+ * size of the connect ring by construction.
+ */
+export const CONNECT_DIAGNOSTIC_MAX_LINE_CHARS: number = Math.max(
+  ...CONNECT_DIAGNOSTIC_EVENTS.flatMap((event) =>
+    (CONNECT_DIAGNOSTIC_CODES[event] ?? [undefined]).map(
+      (code) => formatConnectDiagnostic({ event, tag: 'ffff', n: 9999, ...(code ? { code } : {}) }).length,
+    ),
+  ),
+);
+
 /** The one line the app writes, built only from validated parts. */
 export function formatConnectDiagnostic(line: ConnectDiagnosticLine): string {
   const parts = [`DAppConnect ${line.event}`];

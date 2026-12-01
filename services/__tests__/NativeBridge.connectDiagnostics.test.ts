@@ -47,7 +47,11 @@ jest.mock('../Logger', () => ({
 
 import NativeBridge, { type BridgeMessage } from '../NativeBridge';
 import Diagnostics from '../Diagnostics';
-import { CONNECT_DIAGNOSTIC_CODES, CONNECT_DIAGNOSTIC_EVENTS } from '../ConnectDiagnostic';
+import {
+  CONNECT_DIAGNOSTIC_CODES,
+  CONNECT_DIAGNOSTIC_EVENTS,
+  CONNECT_DIAGNOSTIC_MAX_LINE_CHARS,
+} from '../ConnectDiagnostic';
 
 const DOCUMENT_ID = 'de'.repeat(16);
 const nativeHandle = NativeBridge.handle.bind(NativeBridge);
@@ -148,6 +152,7 @@ describe('NativeBridge CONNECT_DIAGNOSTIC', () => {
   it('drops a message with no payload fields, and counts it', async () => {
     await handleBridge({ type: 'CONNECT_DIAGNOSTIC' });
     expect(Diagnostics.connectSize()).toBe(0);
+    expect(exported()).toContain('dropped invalid: 1');
   });
 
   it('records while locked and while away, and changes nothing else', async () => {
@@ -192,7 +197,33 @@ describe('NativeBridge CONNECT_DIAGNOSTIC', () => {
     expect(Diagnostics.connectSize()).toBe(300);
     expect(exported()).toContain('first lifecycle line');
     expect(exported()).toContain('n=349');
-    expect(exported()).not.toContain(' n=0 ');
+    expect(exported()).not.toMatch(/ n=0$/m);
+    expect(connectLines()[0]).toMatch(/ n=50$/);
+  });
+
+  it('leaves the lifecycle ring unchanged for reports before the handshake and counts them', async () => {
+    NativeBridge.resetWebAppReady();
+    Diagnostics.clear();
+    const before = Diagnostics.size();
+    for (let i = 0; i < 500; i += 1) await nativeHandle({ type: 'CONNECT_DIAGNOSTIC', payload: { event: 'socket_up' } });
+    await nativeHandle({
+      type: 'CONNECT_DIAGNOSTIC',
+      payload: { event: 'socket_up', documentId: 'ab'.repeat(16) },
+    });
+    expect(Diagnostics.size()).toBe(before);
+    expect(Diagnostics.connectSize()).toBe(0);
+    expect(exported()).toContain('dropped before handshake: 501');
+  });
+
+  it('bounds the connect part of the copied text by construction', async () => {
+    expect(CONNECT_DIAGNOSTIC_MAX_LINE_CHARS).toBeLessThanOrEqual(90);
+    for (let i = 0; i < 400; i += 1) {
+      if (i % 20 === 0) jest.advanceTimersByTime(1000);
+      await diag({ event: 'fail_closed', tag: 'ffff', n: 9999, code: 'status_persist_failed' });
+    }
+    const connectPart = connectLines().join('\n');
+    expect(connectLines()).toHaveLength(300);
+    expect(connectPart.length).toBeLessThanOrEqual(300 * (CONNECT_DIAGNOSTIC_MAX_LINE_CHARS + 26));
   });
 
   it('puts only listed words in the copied text', async () => {

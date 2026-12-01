@@ -16,7 +16,7 @@ import { isRecord } from './guards';
 import { NATIVE_WALLET_BLOCKCHAIN } from './NativeWalletProfile';
 import DeviceLoginState from './DeviceLoginState';
 import { GracePin, type GraceBinding } from './GracePin';
-import { formatConnectDiagnostic, parseConnectDiagnostic } from './ConnectDiagnostic';
+import { parseConnectDiagnostic } from './ConnectDiagnostic';
 import { isLanguage, type Language } from '../i18n/languages';
 import { applyLanguage, restoreLanguagePreference, savedLanguagePreference } from '../i18n/preference';
 import {
@@ -1153,6 +1153,13 @@ class NativeBridge {
         !this.activeDocumentId ||
         payload?.documentId !== this.activeDocumentId)
     ) {
+      // The wallet reports from the moment its connect service starts, so a
+      // reconnect loop before the handshake must not fill the lifecycle ring
+      // through Logger.warn. These reports are only counted.
+      if (type === 'CONNECT_DIAGNOSTIC') {
+        Diagnostics.countConnectUnauthenticated();
+        return;
+      }
       Logger.warn('NativeBridge', 'Dropped bridge message from an unauthenticated document');
       return;
     }
@@ -1276,7 +1283,7 @@ class NativeBridge {
 
       case 'CONNECT_DIAGNOSTIC': {
         const parsed = parseConnectDiagnostic(payload);
-        if (parsed) Diagnostics.recordConnect(formatConnectDiagnostic(parsed));
+        if (parsed) Diagnostics.recordConnect(parsed);
         else Diagnostics.countConnectInvalid();
         break;
       }
