@@ -1,6 +1,7 @@
 import React, { act } from 'react';
 import type { ReactTestInstance, ReactTestRenderer } from 'react-test-renderer';
 import { AppState } from 'react-native';
+import { setApprovalPinRequired } from '../ApprovalPin';
 import SettingsScreen from '../../app/settings';
 import BiometricService from '../BiometricService';
 import { isRecord } from '../guards';
@@ -54,6 +55,7 @@ describe('Settings lock row', () => {
 
   beforeEach(async () => {
     resetLockDelayForTests();
+    await setApprovalPinRequired(false);
     jest.clearAllMocks();
     AppState.currentState = 'active';
     jest.spyOn(BiometricService, 'isDeviceLoginReady').mockResolvedValue(false);

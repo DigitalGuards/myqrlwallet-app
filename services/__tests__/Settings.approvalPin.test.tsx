@@ -7,6 +7,10 @@ import { isRecord } from '../guards';
 import { i18n } from '../../i18n';
 import { isApprovalPinRequired, resetApprovalPinForTests, setApprovalPinRequired } from '../ApprovalPin';
 
+function isPress(value: unknown): value is () => unknown {
+  return typeof value === 'function';
+}
+
 function isToggle(value: unknown): value is (next: boolean) => unknown {
   return typeof value === 'function';
 }
@@ -125,5 +129,33 @@ describe('Settings approval PIN row', () => {
     await toggle(false);
     expect(isApprovalPinRequired()).toBe(true);
     expect(switchValue()).toBe(true);
+  });
+
+  describe('the note under "Lock the app"', () => {
+    const noteText = async () => {
+      const lockRow = screen.root.findAllByProps({ title: 'Lock the app' })[0];
+      if (!lockRow) throw new Error('Missing lock row');
+      const props: Record<string, unknown> = lockRow.props;
+      const { onPress } = props;
+      if (!isPress(onPress)) throw new Error('Missing onPress');
+      await act(async () => {
+        onPress();
+        await Promise.resolve();
+      });
+      const textOf = (node: ReactTestRenderer['root']): string =>
+        node.children.map(child => (typeof child === 'string' ? child : textOf(child))).join('');
+      return screen.root.findAll(() => true).map(textOf).join('|');
+    };
+
+    it('says dApp requests can be approved without a check while the switch is off', async () => {
+      expect(await noteText()).toContain('dApp requests can be approved without');
+    });
+
+    it('says every approval asks for the PIN while the switch is on', async () => {
+      await toggle(true);
+      const text = await noteText();
+      expect(text).toContain('Every dApp approval and every send asks for your PIN.');
+      expect(text).not.toContain('can be approved without');
+    });
   });
 });

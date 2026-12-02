@@ -83,6 +83,7 @@ jest.mock('../NativeBridge', () => ({
   }),
   abandonOnLeave: jest.fn(),
   releaseAwayHold: jest.fn(),
+  sendAppUnlocked: jest.fn(),
   onAuthorizationInvalidated: jest.fn((listener: () => void) => {
     mockInvalidationListeners.add(listener);
     return () => mockInvalidationListeners.delete(listener);

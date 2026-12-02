@@ -56,6 +56,7 @@
     "lockAfter1m": "After 1 minute",
     "lockAfter5m": "After 5 minutes",
     "lockAfterNote": "The wallet stays unlocked for this long after you leave the app. During that time dApp requests can be approved without {{method}}. Sending from the wallet always asks for your PIN.",
+    "lockAfterNoteAsksPin": "The wallet stays unlocked for this long after you leave the app. Every dApp approval and every send asks for your PIN.",
     "lockMethodIOS": "Face ID, Touch ID, or passcode",
     "lockMethodAndroid": "fingerprint, face, or screen lock",
     "lockRaisePrompt": "Authenticate to keep the wallet unlocked for longer",

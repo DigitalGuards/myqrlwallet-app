@@ -219,6 +219,7 @@ export type NativeToWebMessageType =
   | 'QR_CANCELLED' // User closed QR scanner without scanning
   | 'BIOMETRIC_SUCCESS'
   | 'APP_STATE'
+  | 'APP_UNLOCKED' // The lock cover lifted: the page restarts its approval window
   | 'APP_LOCKED' // Native authorization dropped: the page clears any injected Device Login PIN
   | 'CLIPBOARD_SUCCESS'
   | 'SHARE_SUCCESS'
@@ -488,6 +489,24 @@ class NativeBridge {
     this.sendAppLocked();
   }
 
+  /**
+   * Tell the authenticated wallet document that the lock cover lifted, so it
+   * restarts its approval window. No payload. Never sent while locked, while
+   * away under the lock delay, or during a wallet clear.
+   */
+  sendAppUnlocked(): void {
+    if (
+      !this.nativeAuthorized ||
+      this.awayHold ||
+      this.walletClearInProgress ||
+      !this.isWebAppReady ||
+      !this.activeDocumentId
+    ) {
+      return;
+    }
+    this.sendToWeb({ type: 'APP_UNLOCKED' });
+  }
+
   invalidateAuthorization(options: { preservePendingDAppIntent?: boolean } = {}): void {
     GracePin.clear();
     this.awayHold = false;
@@ -640,6 +659,8 @@ class NativeBridge {
         if (this.isSecurityContextCurrent(context)) {
           this.flushPendingDAppIntent();
           this.flushHeldDAppEvents();
+          // After any UNLOCK_WITH_PIN, which the unlock sent before this ran.
+          this.sendAppUnlocked();
         }
       }
     });

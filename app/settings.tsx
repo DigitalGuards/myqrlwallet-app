@@ -893,12 +893,14 @@ export default function SettingsScreen() {
               ))}
               <View style={styles.divider} />
               <Text style={styles.lockNote}>
-                {t('settings.lockAfterNote', {
-                  method: Platform.select({
-                    ios: t('settings.lockMethodIOS'),
-                    default: t('settings.lockMethodAndroid'),
-                  }),
-                })}
+                {askPinAtApproval
+                  ? t('settings.lockAfterNoteAsksPin')
+                  : t('settings.lockAfterNote', {
+                      method: Platform.select({
+                        ios: t('settings.lockMethodIOS'),
+                        default: t('settings.lockMethodAndroid'),
+                      }),
+                    })}
               </Text>
             </View>
           ) : null}

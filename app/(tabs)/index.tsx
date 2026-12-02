@@ -705,6 +705,8 @@ export default function WalletScreen() {
     }
     leftUnderGrace.current = false;
     NativeBridge.releaseAwayHold();
+    // The cover lifts: after the PIN above when one was sent.
+    NativeBridge.sendAppUnlocked();
     return true;
   }, []);
 

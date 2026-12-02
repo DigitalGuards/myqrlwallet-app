@@ -83,6 +83,7 @@ jest.mock('../NativeBridge', () => ({
   abandonOnLeave: jest.fn(),
   verifyPin: jest.fn(() => Promise.resolve({ success: true })),
   releaseAwayHold: jest.fn(),
+  sendAppUnlocked: jest.fn(),
   onAuthorizationInvalidated: jest.fn((listener: () => void) => {
     mockInvalidationListeners.add(listener);
     return () => mockInvalidationListeners.delete(listener);
@@ -112,6 +113,7 @@ describe('WalletScreen and the approval PIN switch', () => {
   const forDocument = jest.spyOn(NativeBridge, 'sendUnlockWithPinForDocument');
   const biometric = jest.mocked(BiometricService);
   const setAuthorization = jest.spyOn(NativeBridge, 'setNativeAuthorization');
+  const appUnlocked = jest.spyOn(NativeBridge, 'sendAppUnlocked');
 
   beforeEach(() => {
     jest.useFakeTimers();
@@ -237,6 +239,16 @@ describe('WalletScreen and the approval PIN switch', () => {
       expect(forDocument).not.toHaveBeenCalled();
     });
 
+    it('tells the page the cover lifted on an in-delay return, with no PIN sent', async () => {
+      await setLockDelay('1m');
+      await mountAndUnlockWithDeviceLogin();
+      await transition('background');
+      expect(appUnlocked.mock.calls).toHaveLength(0);
+      await transition('active');
+      expect(appUnlocked.mock.calls).toHaveLength(1);
+      expect(forDocument).not.toHaveBeenCalled();
+    });
+
     it('never hands over a PIN that was held before the switch went on', async () => {
       await setLockDelay('1m');
       await mountAndUnlockWithDeviceLogin();
@@ -257,6 +269,22 @@ describe('WalletScreen and the approval PIN switch', () => {
       await mountAndUnlockWithDeviceLogin();
       expect(bridge.sendUnlockWithPinIfReady.mock.calls).toHaveLength(1);
       expect(GracePin.peek()).toEqual({ pin: PIN, ...BINDING });
+    });
+
+    it('sends the PIN first and then APP_UNLOCKED on an in-delay return, and nothing when it locks instead', async () => {
+      await setLockDelay('1m');
+      await mountAndUnlockWithDeviceLogin();
+      await transition('background');
+      await transition('active');
+      expect(forDocument).toHaveBeenCalledTimes(1);
+      expect(appUnlocked.mock.calls).toHaveLength(1);
+      expect(forDocument.mock.invocationCallOrder[0]).toBeLessThan(appUnlocked.mock.invocationCallOrder[0] ?? 0);
+      appUnlocked.mockClear();
+      biometric.getPinWithBiometric.mockResolvedValue({ success: false, error: 'cancelled' });
+      await transition('background');
+      forDocument.mockReturnValue(false);
+      await transition('active');
+      expect(appUnlocked.mock.calls).toHaveLength(0);
     });
 
     it('sends a PIN that was waiting for the page to be ready', async () => {

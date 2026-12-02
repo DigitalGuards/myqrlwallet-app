@@ -56,6 +56,7 @@
     "lockAfter1m": "Nach 1 Minute",
     "lockAfter5m": "Nach 5 Minuten",
     "lockAfterNote": "Die Wallet bleibt so lange entsperrt, nachdem du die App verlassen hast. In dieser Zeit können dApp-Anfragen ohne {{method}} bestätigt werden. Beim Senden aus der Wallet wird immer nach deiner PIN gefragt.",
+    "lockAfterNoteAsksPin": "Die Wallet bleibt so lange entsperrt, nachdem du die App verlassen hast. Jede dApp-Bestätigung und jedes Senden fragt nach deiner PIN.",
     "lockMethodIOS": "Face ID, Touch ID oder Gerätecode",
     "lockMethodAndroid": "Fingerabdruck, Gesicht oder Bildschirmsperre",
     "lockRaisePrompt": "Authentifiziere dich, damit die Wallet länger entsperrt bleibt",

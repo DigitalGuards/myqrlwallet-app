@@ -56,6 +56,7 @@
     "lockAfter1m": "Después de 1 minuto",
     "lockAfter5m": "Después de 5 minutos",
     "lockAfterNote": "La billetera permanece desbloqueada este tiempo después de que salgas de la app. Durante ese tiempo se pueden aprobar solicitudes de dApps sin {{method}}. Enviar desde la billetera siempre pide tu PIN.",
+    "lockAfterNoteAsksPin": "La billetera permanece desbloqueada este tiempo después de que salgas de la app. Cada aprobación de dApp y cada envío pide tu PIN.",
     "lockMethodIOS": "Face ID, Touch ID o el código del dispositivo",
     "lockMethodAndroid": "huella, rostro o bloqueo de pantalla",
     "lockRaisePrompt": "Autentícate para mantener la billetera desbloqueada más tiempo",
