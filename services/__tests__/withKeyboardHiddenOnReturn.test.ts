@@ -84,6 +84,17 @@ describe('withKeyboardHiddenOnReturn config plugin', () => {
       expect(activityMode(result, 0)).toBe('stateVisible');
     });
 
+    it('skips an earlier activity that has a MAIN action without the LAUNCHER category', () => {
+      const manifest = manifestWith('adjustResize');
+      manifest.manifest?.application?.[0]?.activity?.unshift({
+        $: { 'android:name': '.Decoy' },
+        'intent-filter': [{ action: [{ $: { 'android:name': 'android.intent.action.MAIN' } }] }],
+      });
+      const result = applyToManifest(manifest);
+      expect(activityMode(result, 0)).toBeUndefined();
+      expect(activityMode(result, 2)).toBe('stateAlwaysHidden|adjustResize');
+    });
+
     it('fails the prebuild when there is no main activity', () => {
       expect(() => applyToManifest({ manifest: { application: [{ activity: [] }] } })).toThrow(
         /main activity is not in the manifest/,

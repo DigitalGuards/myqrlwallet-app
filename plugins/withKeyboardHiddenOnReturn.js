@@ -1,6 +1,6 @@
 /**
- * Android never brings the soft keyboard up by itself when the app's window
- * gets focus.
+ * Stops Android from bringing the soft keyboard back by itself when the app's
+ * window gets focus.
  *
  * The wallet page blurs its fields when the app goes to the background, on
  * purpose. If the keyboard was open when the user left, Android restores it on
@@ -13,7 +13,7 @@
  * window focus. A tap on a field still opens the keyboard. The adjust part
  * (Expo writes adjustResize) is kept as it is.
  *
- * android/ is generated, so this is a config plugin rather than an edit.
+ * android/ is generated, so this change lives in a config plugin.
  */
 const STATE_TOKEN = 'stateAlwaysHidden';
 
@@ -37,21 +37,23 @@ function withAlwaysHiddenState(current) {
 }
 
 /**
- * Set the soft input mode on the activity that carries the MAIN action.
+ * Set the soft input mode on the launcher activity: the one with the MAIN
+ * action and the LAUNCHER category.
  *
  * Throws when the manifest has no such activity. A template that changed shape
- * must fail the prebuild rather than quietly ship an app that restores a dead
- * keyboard on return.
+ * must fail the prebuild.
  */
 function applyToManifest(manifest) {
   const application = manifest && manifest.manifest && manifest.manifest.application;
   const activities = Array.isArray(application) ? (application[0] && application[0].activity) || [] : [];
   const main = activities.find((activity) => {
     const filters = Array.isArray(activity['intent-filter']) ? activity['intent-filter'] : [];
-    return filters.some((filter) =>
-      (Array.isArray(filter.action) ? filter.action : []).some(
-        (action) => action.$ && action.$['android:name'] === 'android.intent.action.MAIN',
-      ),
+    const hasName = (list, name) =>
+      (Array.isArray(list) ? list : []).some((entry) => entry.$ && entry.$['android:name'] === name);
+    return filters.some(
+      (filter) =>
+        hasName(filter.action, 'android.intent.action.MAIN') &&
+        hasName(filter.category, 'android.intent.category.LAUNCHER'),
     );
   });
   if (!main || !main.$) {

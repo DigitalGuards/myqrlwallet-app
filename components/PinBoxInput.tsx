@@ -44,6 +44,17 @@ export function PinBoxInput({
     if (crossedMax) onFilled?.();
   };
 
+  // React Native skips focus() on the field that already has focus, so a press
+  // would do nothing after the keyboard went away while the field kept focus
+  // (system hide button, notification shade). Blurring first makes the press
+  // bring the keyboard back.
+  const handleBoxesPress = () => {
+    const field = fieldRef.current;
+    if (!field) return;
+    if (field.isFocused()) field.blur();
+    field.focus();
+  };
+
   return (
     <View>
       {/* Only the decorative boxes are hidden from screen readers; the
@@ -52,7 +63,7 @@ export function PinBoxInput({
           programmatically; the input itself never intercepts touches. */}
       <Pressable
         style={styles.boxRow}
-        onPress={() => fieldRef.current?.focus()}
+        onPress={handleBoxesPress}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
       >
