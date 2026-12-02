@@ -137,16 +137,54 @@ describe('NativeBridge APP_UNLOCKED', () => {
     expect(types()).not.toContain('APP_UNLOCKED');
   });
 
-  it('is never sent while the app is away under the lock delay, and is sent after the hold is released', async () => {
+  it('is never sent while the app is away under the lock delay, and is sent once when the hold is released', async () => {
     NativeBridge.setNativeAuthorization(true);
     await settle();
     NativeBridge.abandonOnLeave();
     send.mockClear();
-    NativeBridge.sendAppUnlocked();
+    expect(NativeBridge.sendAppUnlocked()).toBe(false);
     expect(types()).not.toContain('APP_UNLOCKED');
     NativeBridge.releaseAwayHold();
-    NativeBridge.sendAppUnlocked();
-    expect(types()).toContain('APP_UNLOCKED');
+    expect(types().filter((type) => type === 'APP_UNLOCKED')).toHaveLength(1);
+  });
+
+  it.each([
+    ['off', false],
+    ['on', true],
+  ])('reaches the page before a held dApp link on an in-delay return, with the switch %s', async (_name, required) => {
+    await setApprovalPinRequired(required);
+    NativeBridge.setNativeAuthorization(true);
+    await settle();
+    NativeBridge.abandonOnLeave();
+    send.mockClear();
+    // A link that arrives while away waits for the return.
+    NativeBridge.queueDAppURI('qrlconnect://pairing-test');
+    expect(types()).not.toContain('DAPP_URI');
+    // With the switch off the PIN goes back first, as the wallet screen does on return.
+    const binding = NativeBridge.captureDocumentBinding();
+    if (!required && binding) NativeBridge.sendUnlockWithPinForDocument(PIN, binding);
+    NativeBridge.releaseAwayHold();
+    const order = types();
+    expect(order).toContain('APP_UNLOCKED');
+    expect(order).toContain('DAPP_URI');
+    expect(order.indexOf('APP_UNLOCKED')).toBeLessThan(order.indexOf('DAPP_URI'));
+    if (!required) expect(order.indexOf('UNLOCK_WITH_PIN')).toBeLessThan(order.indexOf('APP_UNLOCKED'));
+  });
+
+  it('is sent once at the next opportunity when the first attempt was dropped by the away hold', async () => {
+    NativeBridge.setNativeAuthorization(false);
+    NativeBridge.abandonOnLeave();
+    send.mockClear();
+    // Authorization is granted while the hold is on: the message is dropped.
+    NativeBridge.setNativeAuthorization(true);
+    expect(types()).not.toContain('APP_UNLOCKED');
+    // The sync that follows does not send it either, because the app is still away.
+    await settle();
+    expect(types()).not.toContain('APP_UNLOCKED');
+    // Release: now it goes out, once, also after the sync finishes later.
+    NativeBridge.releaseAwayHold();
+    await settle();
+    expect(types().filter((type) => type === 'APP_UNLOCKED')).toHaveLength(1);
   });
 
   it('is not sent to a document that is not ready', async () => {

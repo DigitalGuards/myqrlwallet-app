@@ -673,10 +673,10 @@ class BiometricService {
   }
 
   /**
-   * Turning "Ask for my PIN at every approval" off needs the WALLET PIN, not
-   * the phone's own check: someone who knows the phone code but not the wallet
-   * PIN must not be able to switch it off. Settings collects the PIN and
-   * queues it here. The wallet screen runs the check once the wallet page is
+   * Turning "Ask for my PIN at every approval" off needs the wallet PIN. The
+   * phone's own check plays no part, because it cannot tell the owner from
+   * someone who knows the phone code. Settings collects the PIN and queues it
+   * here. The wallet screen runs the check once the wallet page is
    * active, because the page's JavaScript is throttled while Settings is open.
    * The PIN lives only in this field until that one check, and nothing keeps
    * it afterwards.
@@ -697,7 +697,12 @@ class BiometricService {
    * An error text comes only from the page's own answer; every other failure
    * has none, so the caller shows its own plain line.
    */
-  async executePendingApprovalPinOff(): Promise<{ success: boolean; error?: string }> {
+  async executePendingApprovalPinOff(): Promise<{
+    success: boolean;
+    error?: string;
+    // Set when the PIN itself was right but the change did not happen.
+    reason?: 'stale' | 'save';
+  }> {
     const pin = this.pendingApprovalPinOffPin;
     this.pendingApprovalPinOffPin = null;
     if (pin === null) return { success: false };
@@ -710,9 +715,9 @@ class BiometricService {
       if (!verified.success) {
         return { success: false, error: verified.error || 'Incorrect PIN' };
       }
-      if (!isCurrent()) return { success: false };
+      if (!isCurrent()) return { success: false, reason: 'stale' };
       const saved = await setApprovalPinRequired(false);
-      if (!saved) return { success: false };
+      if (!saved) return { success: false, reason: 'save' };
       return { success: true };
     } catch (error) {
       Logger.error('BiometricService', 'Approval PIN check failed:', error);

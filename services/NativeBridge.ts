@@ -497,7 +497,7 @@ class NativeBridge {
    * restarts its approval window. No payload. Never sent while locked, while
    * away under the lock delay, or during a wallet clear.
    */
-  sendAppUnlocked(): void {
+  sendAppUnlocked(): boolean {
     if (
       !this.nativeAuthorized ||
       this.awayHold ||
@@ -505,17 +505,17 @@ class NativeBridge {
       !this.isWebAppReady ||
       !this.activeDocumentId
     ) {
-      return;
+      return false;
     }
-    this.sendToWeb({ type: 'APP_UNLOCKED' });
+    return this.sendToWeb({ type: 'APP_UNLOCKED' }) ?? false;
   }
 
   /** Once per authorization: at the unlock itself, or when the page becomes ready later. */
   private sendAppUnlockedOnce(): void {
     if (this.appUnlockedSent) return;
-    if (!this.nativeAuthorized || !this.isWebAppReady || !this.activeDocumentId) return;
-    this.appUnlockedSent = true;
-    this.sendAppUnlocked();
+    // The flag is set only when the message really went out, so a drop (the app
+    // is away, a wallet clear) is tried again at the next opportunity.
+    if (this.sendAppUnlocked()) this.appUnlockedSent = true;
   }
 
   invalidateAuthorization(options: { preservePendingDAppIntent?: boolean } = {}): void {
@@ -550,6 +550,9 @@ class NativeBridge {
   releaseAwayHold(): void {
     if (!this.awayHold) return;
     this.awayHold = false;
+    // The page hears that the cover lifted before anything held is flushed to
+    // it, the same order as on a normal unlock.
+    if (this.sendAppUnlocked()) this.appUnlockedSent = true;
     if (this.nativeAuthorized && this.isWebAppReady) {
       this.flushPendingDAppIntent();
       this.flushHeldDAppEvents();
@@ -731,6 +734,7 @@ class NativeBridge {
     if (
       this.heldDAppEventsGeneration !== this.documentGeneration ||
       this.walletClearInProgress ||
+      this.awayHold ||
       !this.nativeAuthorized ||
       !this.activeDocumentId
     ) {
@@ -969,6 +973,7 @@ class NativeBridge {
       this.cancelPendingDAppIntent();
       return;
     }
+    if (this.awayHold) return;
     if (!this.nativeAuthorized || this.authorizedSyncDocumentGeneration !== this.documentGeneration || this.authorizedSyncPromise !== null) return;
     // Consume before forwarding so a synchronous callback cannot duplicate it.
     this.pendingDAppIntent = null;

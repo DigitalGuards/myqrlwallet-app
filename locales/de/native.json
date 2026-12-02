@@ -69,6 +69,8 @@
     "approvalPinNotSaved": "Einstellung nicht gespeichert",
     "approvalPinNotSavedHint": "Die App fragt vorerst bei jeder Bestätigung nach deiner PIN, aber nach einem Neustart kann die Einstellung wieder aus sein. Öffne die Einstellungen erneut, um es noch einmal zu versuchen.",
     "approvalPinCheckFailed": "Die PIN konnte nicht geprüft werden. Die Einstellung bleibt an.",
+    "approvalPinOffNotSaved": "Deine PIN war richtig, aber die Einstellung konnte nicht gespeichert werden. Sie bleibt an.",
+    "approvalPinOffStale": "Die Wallet hat sich geändert, während deine PIN geprüft wurde. Versuche es noch einmal.",
     "approvalPinOffDone": "Nach deiner nächsten Entsperrung gibt die App deine PIN wieder an die Wallet weiter.",
     "changePin": "PIN ändern",
     "changePinHint": "Die PIN ändern, mit der der Seed verschlüsselt wird",

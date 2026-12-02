@@ -69,6 +69,8 @@
     "approvalPinNotSaved": "Ajuste sin guardar",
     "approvalPinNotSavedHint": "Por ahora la app pide tu PIN en cada aprobación, pero el ajuste puede volver a estar desactivado tras reiniciar. Abre Ajustes de nuevo para reintentar.",
     "approvalPinCheckFailed": "No se pudo comprobar el PIN. El ajuste sigue activado.",
+    "approvalPinOffNotSaved": "Tu PIN era correcto, pero no se pudo guardar el ajuste. Sigue activado.",
+    "approvalPinOffStale": "La billetera cambió mientras se comprobaba tu PIN. Inténtalo de nuevo.",
     "approvalPinOffDone": "Tras tu próximo desbloqueo, la app vuelve a entregar tu PIN a la billetera.",
     "changePin": "Cambiar PIN",
     "changePinHint": "Actualiza el PIN que cifra tu semilla",

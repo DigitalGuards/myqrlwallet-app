@@ -102,6 +102,8 @@ export default function WalletScreen() {
   // The lock being decided came from leaving under a delay: keep the moment the
   // app was left for the long-absence loading screen.
   const leftUnderGrace = useRef(false);
+  // The wallet page that was loaded when the app was left under a lock delay.
+  const graceDocument = useRef<ReturnType<typeof NativeBridge.captureDocumentBinding>>(null);
   useEffect(() => {
     isAuthorizedRef.current = isAuthorized;
     documentErrorRef.current = documentError;
@@ -186,6 +188,14 @@ export default function WalletScreen() {
       attemptGeneration === authAttemptGeneration.current &&
       NativeBridge.isSecurityContextCurrent(context);
     Logger.debug('WalletScreen', 'Device Login unlock requested');
+    // With the approval PIN switch on there is no PIN to give, so the device
+    // prompt would ask for nothing. The page gets BIOMETRIC_SUCCESS with
+    // authenticated false, the answer it already understands as a refusal.
+    if (isApprovalPinRequired()) {
+      Logger.debug('WalletScreen', 'Device Login unlock request answered without a prompt: the approval PIN switch is on');
+      NativeBridge.sendBiometricResult(false);
+      return;
+    }
     isAuthenticating.current = true;
     setIsDeviceAuthenticating(true);
     try {
@@ -668,6 +678,7 @@ export default function WalletScreen() {
     closeQrScanner();
     backgroundedAt.current = Date.now();
     leftUnderGrace.current = true;
+    graceDocument.current = NativeBridge.captureDocumentBinding();
     setCoverVisible(true);
   }, [closeQrScanner]);
 
@@ -686,28 +697,43 @@ export default function WalletScreen() {
       !deviceLoginSetupTriggered.current &&
       !BiometricService.hasPendingPinChange() &&
       !BiometricService.hasPendingDeviceLoginSetup() &&
+      !approvalPinOffTriggered.current &&
+      !BiometricService.hasPendingApprovalPinOff() &&
       NativeBridge.getIsWebAppReady(),
     [],
   );
 
-  // Return inside the delay: hand the held PIN to the same loaded page again.
-  // A page that was reloaded or is not ready cannot take it, and the lock runs.
+  // Return inside the delay. The unlocked state resumes only for the same
+  // loaded page that was there when the app was left. With the approval PIN
+  // switch off the held PIN is handed to that page again, and a page that was
+  // reloaded or is not ready cannot take it, so the lock runs. With the switch
+  // on no PIN is held on purpose and a held one is never handed over, so the
+  // check of the page itself carries that guard.
   const resumeWithinGrace = useCallback((): boolean => {
     const held = GracePin.peek();
     // Device Login is on and no PIN is held: the page could not sign without
-    // a prompt, so the full lock runs. With the approval PIN switch on no PIN
-    // is held on purpose, and a held one is never handed over.
+    // a prompt, so the full lock runs.
     if (isApprovalPinRequired()) {
       GracePin.clear();
+      const before = graceDocument.current;
+      const now = NativeBridge.captureDocumentBinding();
+      if (
+        !before ||
+        !now ||
+        before.documentId !== now.documentId ||
+        before.documentGeneration !== now.documentGeneration
+      ) {
+        return false;
+      }
     } else if (!held) {
       if (deviceLoginUnlocked.current) return false;
     } else if (!NativeBridge.sendUnlockWithPinForDocument(held.pin, held)) {
       return false;
     }
     leftUnderGrace.current = false;
+    // Sends APP_UNLOCKED (after the PIN above when one was sent) and then
+    // flushes what was held while away.
     NativeBridge.releaseAwayHold();
-    // The cover lifts: after the PIN above when one was sent.
-    NativeBridge.sendAppUnlocked();
     return true;
   }, []);
 
@@ -899,11 +925,17 @@ export default function WalletScreen() {
               { text: t('common.ok'), onPress: () => router.push('/settings') }
             ]);
           } else {
-            Alert.alert(
-              t('settings.approvalPinNotChanged'),
-              result.error ? nativeMessage(result.error) : t('settings.approvalPinCheckFailed'),
-              [{ text: t('common.ok'), onPress: () => router.push('/settings') }],
-            );
+            // The PIN was right but the change did not happen: say so truly.
+            const [title, body] =
+              result.reason === 'save'
+                ? [t('settings.approvalPinNotSaved'), t('settings.approvalPinOffNotSaved')]
+                : result.reason === 'stale'
+                  ? [t('settings.approvalPinNotChanged'), t('settings.approvalPinOffStale')]
+                  : [
+                      t('settings.approvalPinNotChanged'),
+                      result.error ? nativeMessage(result.error) : t('settings.approvalPinCheckFailed'),
+                    ];
+            Alert.alert(title, body, [{ text: t('common.ok'), onPress: () => router.push('/settings') }]);
           }
 
           approvalPinOffTriggered.current = false;

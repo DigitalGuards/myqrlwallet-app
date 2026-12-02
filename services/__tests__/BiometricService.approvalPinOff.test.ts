@@ -15,6 +15,7 @@ jest.mock('../DeviceLoginState', () => ({ __esModule: true, default: {} }));
 jest.mock('../Logger', () => ({ __esModule: true, default: { debug: jest.fn(), error: jest.fn(), warn: jest.fn() } }));
 
 import * as LocalAuthentication from 'expo-local-authentication';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import BiometricService from '../BiometricService';
 import NativeBridge from '../NativeBridge';
 import { isApprovalPinRequired, resetApprovalPinForTests, setApprovalPinRequired } from '../ApprovalPin';
@@ -91,7 +92,23 @@ describe('turning off the approval PIN switch', () => {
       return Promise.resolve({ success: true });
     });
     BiometricService.queueApprovalPinOff('123456');
-    await expect(BiometricService.executePendingApprovalPinOff()).resolves.toEqual({ success: false });
+    await expect(BiometricService.executePendingApprovalPinOff()).resolves.toEqual({
+      success: false,
+      reason: 'stale',
+    });
+    expect(isApprovalPinRequired()).toBe(true);
+  });
+
+  it('gives its own reason when the PIN was right and the save failed, and stays on', async () => {
+    bridge.verifyPin.mockResolvedValue({ success: true });
+    jest.mocked(AsyncStorage.setItem)
+      .mockRejectedValueOnce(new Error('disk full'))
+      .mockRejectedValueOnce(new Error('disk full'));
+    BiometricService.queueApprovalPinOff('123456');
+    await expect(BiometricService.executePendingApprovalPinOff()).resolves.toEqual({
+      success: false,
+      reason: 'save',
+    });
     expect(isApprovalPinRequired()).toBe(true);
   });
 });

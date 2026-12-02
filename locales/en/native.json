@@ -69,6 +69,8 @@
     "approvalPinNotSaved": "Setting not saved",
     "approvalPinNotSavedHint": "The app asks for your PIN at every approval for now, but the setting may be off again after a restart. Open Settings again to retry.",
     "approvalPinCheckFailed": "The PIN could not be checked. The setting stays on.",
+    "approvalPinOffNotSaved": "Your PIN was right, but the setting could not be saved. It stays on.",
+    "approvalPinOffStale": "The wallet changed while your PIN was being checked. Try again.",
     "approvalPinOffDone": "After your next unlock the app gives your PIN to the wallet again.",
     "changePin": "Change PIN",
     "changePinHint": "Update the PIN that encrypts your seed",

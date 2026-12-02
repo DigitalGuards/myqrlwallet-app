@@ -72,6 +72,7 @@ jest.mock('../BiometricService', () => ({
   clearPendingSecurityOperations: jest.fn(),
   hasPendingPinChange: jest.fn(() => false),
   hasPendingDeviceLoginSetup: jest.fn(() => false),
+  hasPendingApprovalPinOff: jest.fn(() => false),
 }));
 jest.mock('../NativeBridge', () => ({
   captureSecurityContext: jest.fn(() => ({ walletGeneration: 0, documentGeneration: 0, authorizationGeneration: 0, documentId: null })),

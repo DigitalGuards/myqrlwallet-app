@@ -69,6 +69,8 @@
     "approvalPinNotSaved": "设置未保存",
     "approvalPinNotSavedHint": "目前应用仍会在每次批准时询问 PIN，但重启后该设置可能会恢复为关闭。请重新打开设置再试一次。",
     "approvalPinCheckFailed": "无法验证 PIN。该设置保持开启。",
+    "approvalPinOffNotSaved": "PIN 正确，但设置无法保存。该设置保持开启。",
+    "approvalPinOffStale": "验证 PIN 期间钱包发生了变化。请重试。",
     "approvalPinOffDone": "下次解锁后，应用会再次把你的 PIN 交给钱包。",
     "changePin": "更改 PIN",
     "changePinHint": "更新用于加密种子的 PIN",
