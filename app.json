@@ -117,6 +117,7 @@
         }
       ],
       "./plugins/withBackgroundOnBack",
+      "./plugins/withKeyboardHiddenOnReturn",
       [
         "expo-localization",
         {
