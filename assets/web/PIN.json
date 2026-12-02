@@ -1,9 +1,9 @@
 {
   "comment": "Reviewed pin for the wallet document shipped in assets/web/index.html. A build verifies the file against this before it is packaged, so changing the wallet requires changing this file in a reviewed commit.",
-  "frontendCommit": "2887a85a9845e691fcf767bea771f8c12b9ea358",
+  "frontendCommit": "bff54412ca6bdb5adfea2990e38e1e789ed5d167",
   "frontendTag": "",
-  "frontendRef": "release/relay-redelivery-wallet at 2887a85 (web wallet v3.2.0: #469, #470, #472 relay redelivery, wallet half; #468 desktop send checks; #476 connection events for the app's diagnostics; #477, #478 approval screen without the scroll rule, one-second arming window, APP_UNLOCKED and APP_LOCKED handling). The branch is merged into frontend main with a merge commit, so the commit stays reachable.",
+  "frontendRef": "release/relay-redelivery-wallet at bff5441 (web wallet v3.2.0: #469, #470, #472 relay redelivery, wallet half; #468 desktop send checks; #476 connection events for the app's diagnostics; #477, #478 approval screen without the scroll rule, one-second arming window, also started again when a late fee or network result appears, APP_UNLOCKED and APP_LOCKED handling). The branch is merged into frontend main with a merge commit, so the commit stays reachable.",
   "walletProfile": "v3-private",
-  "sha256": "c636c5cee52b1ecba4d353b83aac5d7ee3d832fb0b0416db58f24a3c6cc7c838",
-  "bytes": 4073630
+  "sha256": "6f4c8a9250a1cd735d63ccb5fb7c89f7604816753bc703c9309c27d66494cceb",
+  "bytes": 4073913
 }
