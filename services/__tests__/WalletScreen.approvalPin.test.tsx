@@ -249,6 +249,19 @@ describe('WalletScreen and the approval PIN switch', () => {
       expect(forDocument).not.toHaveBeenCalled();
     });
 
+    it('keeps the PIN from the page across a lock and a new unlock when the phone check is all that was passed', async () => {
+      await mountAndUnlockWithDeviceLogin();
+      expect(bridge.sendUnlockWithPinIfReady.mock.calls).toHaveLength(0);
+      // Leave and come back with the lock right away: Device Login runs again.
+      await transition('background');
+      await transition('active');
+      await flush();
+      expect(biometric.getPinWithBiometric.mock.calls).toHaveLength(2);
+      expect(bridge.sendUnlockWithPinIfReady.mock.calls).toHaveLength(0);
+      expect(bridge.sendUnlockWithPinForContext.mock.calls).toHaveLength(0);
+      expect(GracePin.has()).toBe(false);
+    });
+
     it('never hands over a PIN that was held before the switch went on', async () => {
       await setLockDelay('1m');
       await mountAndUnlockWithDeviceLogin();

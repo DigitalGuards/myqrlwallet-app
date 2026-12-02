@@ -378,6 +378,9 @@ class NativeBridge {
   // The app is away and the lock is held back by the delay. Messages from the
   // page are held or dropped exactly as in the locked state.
   private awayHold = false;
+  // APP_UNLOCKED went out for the current authorization, so the sync that
+  // follows does not send a second one.
+  private appUnlockedSent = false;
   private authorizedSyncDocumentGeneration = -1;
   private authorizedSyncPromise: Promise<void> | null = null;
   private pendingDAppDisconnects = new Map<string, PendingDAppDisconnect>();
@@ -507,9 +510,18 @@ class NativeBridge {
     this.sendToWeb({ type: 'APP_UNLOCKED' });
   }
 
+  /** Once per authorization: at the unlock itself, or when the page becomes ready later. */
+  private sendAppUnlockedOnce(): void {
+    if (this.appUnlockedSent) return;
+    if (!this.nativeAuthorized || !this.isWebAppReady || !this.activeDocumentId) return;
+    this.appUnlockedSent = true;
+    this.sendAppUnlocked();
+  }
+
   invalidateAuthorization(options: { preservePendingDAppIntent?: boolean } = {}): void {
     GracePin.clear();
     this.awayHold = false;
+    this.appUnlockedSent = false;
     this.sendAppLocked();
     this.nativeAuthorized = false;
     this.authorizationGeneration += 1;
@@ -575,7 +587,12 @@ class NativeBridge {
       Diagnostics.event('NativeBridge', 'wallet unlocked');
     }
     this.nativeAuthorized = authorized && !this.walletClearInProgress;
-    if (!this.nativeAuthorized) this.authorizedSyncDocumentGeneration = -1;
+    if (!this.nativeAuthorized) {
+      this.authorizedSyncDocumentGeneration = -1;
+      this.appUnlockedSent = false;
+    }
+    // The cover lifts on this call: tell a ready page now, before the sync's reads.
+    this.sendAppUnlockedOnce();
     if (this.nativeAuthorized && this.isWebAppReady) {
       this.synchronizeAuthorizedDocument().catch((error: unknown) => {
         Logger.error('NativeBridge', 'Authorized document sync failed:', error);
@@ -659,8 +676,9 @@ class NativeBridge {
         if (this.isSecurityContextCurrent(context)) {
           this.flushPendingDAppIntent();
           this.flushHeldDAppEvents();
-          // After any UNLOCK_WITH_PIN, which the unlock sent before this ran.
-          this.sendAppUnlocked();
+          // A page that became ready after the unlock: after the PIN its ready
+          // callback sent. A page that was ready already got it at the unlock.
+          this.sendAppUnlockedOnce();
         }
       }
     });
@@ -798,6 +816,7 @@ class NativeBridge {
     Diagnostics.event('NativeBridge', 'web document reset');
     GracePin.clear();
     this.awayHold = false;
+    this.appUnlockedSent = false;
     this.isWebAppReady = false;
     this.languageAwaitingEcho = null;
     this.lastThemeSent = null;

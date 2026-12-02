@@ -58,7 +58,7 @@ describe('Settings lock row', () => {
     await setApprovalPinRequired(false);
     jest.clearAllMocks();
     AppState.currentState = 'active';
-    jest.spyOn(BiometricService, 'isDeviceLoginReady').mockResolvedValue(false);
+    jest.spyOn(BiometricService, 'isDeviceLoginReady').mockResolvedValue(true);
     await i18n.changeLanguage('en');
     await act(async () => {
       screen = await create(<SettingsScreen />);

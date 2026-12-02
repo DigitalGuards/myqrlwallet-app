@@ -3,6 +3,7 @@ import {
   APPROVAL_PIN_STORAGE_KEY,
   isApprovalPinRequired,
   resetApprovalPinForTests,
+  flushApprovalPinSave,
   restoreApprovalPin,
   setApprovalPinRequired,
   subscribeApprovalPin,
@@ -70,13 +71,14 @@ describe('ApprovalPin setting', () => {
     await restoreApprovalPin();
     GracePin.remember('1234', { documentGeneration: 1, documentId: 'doc' });
     const listener = jest.fn();
-    subscribeApprovalPin(listener);
+    const unsubscribe = subscribeApprovalPin(listener);
     const saving = setApprovalPinRequired(true);
     expect(isApprovalPinRequired()).toBe(true);
     expect(GracePin.has()).toBe(false);
     expect(listener).toHaveBeenCalledTimes(1);
-    await saving;
+    await expect(saving).resolves.toBe(true);
     expect(await AsyncStorage.getItem(APPROVAL_PIN_STORAGE_KEY)).toBe('on');
+    unsubscribe();
   });
 
   it('turning it off stores off', async () => {
@@ -107,5 +109,40 @@ describe('ApprovalPin setting', () => {
     jest.mocked(AsyncStorage.setItem).mockRejectedValueOnce(new Error('write failed'));
     await setApprovalPinRequired(true);
     expect(await AsyncStorage.getItem(APPROVAL_PIN_STORAGE_KEY)).toBe('on');
+  });
+
+  it('a failed save of on resolves false, stays on, and is retried later', async () => {
+    await restoreApprovalPin();
+    jest.mocked(AsyncStorage.setItem)
+      .mockRejectedValueOnce(new Error('disk full'))
+      .mockRejectedValueOnce(new Error('disk full'));
+    await expect(setApprovalPinRequired(true)).resolves.toBe(false);
+    expect(isApprovalPinRequired()).toBe(true);
+    expect(mockStore.get(APPROVAL_PIN_STORAGE_KEY)).toBeUndefined();
+    // Opening Settings again retries the save.
+    await expect(flushApprovalPinSave()).resolves.toBe(true);
+    expect(mockStore.get(APPROVAL_PIN_STORAGE_KEY)).toBe('on');
+    jest.mocked(AsyncStorage.setItem).mockClear();
+    await expect(flushApprovalPinSave()).resolves.toBe(true);
+    expect(AsyncStorage.setItem).not.toHaveBeenCalled();
+  });
+
+  it('a failed save of off resolves false and puts on back', async () => {
+    await setApprovalPinRequired(true);
+    jest.mocked(AsyncStorage.setItem)
+      .mockRejectedValueOnce(new Error('disk full'))
+      .mockRejectedValueOnce(new Error('disk full'));
+    await expect(setApprovalPinRequired(false)).resolves.toBe(false);
+    expect(isApprovalPinRequired()).toBe(true);
+  });
+
+  it('keeps the bridge listener across the test reset', async () => {
+    const listener = jest.fn();
+    const unsubscribe = subscribeApprovalPin(listener);
+    resetApprovalPinForTests();
+    await restoreApprovalPin();
+    await setApprovalPinRequired(true);
+    expect(listener).toHaveBeenCalled();
+    unsubscribe();
   });
 });

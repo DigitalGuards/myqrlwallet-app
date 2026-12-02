@@ -77,6 +77,7 @@ export default function WalletScreen() {
   const pendingUnlockPin = useRef<PendingUnlockPin | null>(null);
   const hasRestoredSeeds = useRef<boolean>(false);
   const deviceLoginSetupTriggered = useRef<boolean>(false);
+  const approvalPinOffTriggered = useRef<boolean>(false);
   const needsReauth = useRef(AppState.currentState !== 'active');
   const manualRetryRequired = useRef(false);
   const pinVerificationGeneration = useRef<number | null>(null);
@@ -879,6 +880,34 @@ export default function WalletScreen() {
           t('settings.pinNotChanged'),
           t('wallet.pinChangeDropped'),
         );
+      }
+
+      // Check for a pending "stop asking for my PIN" confirmation. The wallet PIN
+      // typed in Settings is checked with the page here, once.
+      if (BiometricService.hasPendingApprovalPinOff() && !approvalPinOffTriggered.current) {
+        approvalPinOffTriggered.current = true;
+        setProcessingMessage('loading.checkPin');
+
+        InteractionManager.runAfterInteractions(async () => {
+          Logger.debug('WalletScreen', 'Checking the PIN to turn off the approval PIN switch');
+          const result = await BiometricService.executePendingApprovalPinOff();
+
+          setProcessingMessage(null);
+
+          if (result.success) {
+            Alert.alert(t('common.success'), t('settings.approvalPinOffDone'), [
+              { text: t('common.ok'), onPress: () => router.push('/settings') }
+            ]);
+          } else {
+            Alert.alert(
+              t('settings.approvalPinNotChanged'),
+              result.error ? nativeMessage(result.error) : t('settings.approvalPinCheckFailed'),
+              [{ text: t('common.ok'), onPress: () => router.push('/settings') }],
+            );
+          }
+
+          approvalPinOffTriggered.current = false;
+        });
       }
 
       // Check for pending Device Login setup

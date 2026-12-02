@@ -1,6 +1,9 @@
 import React, { act } from 'react';
 import type { ReactTestRenderer } from 'react-test-renderer';
-import { AppState } from 'react-native';
+import { Alert, AppState } from 'react-native';
+import { router } from 'expo-router';
+import * as LocalAuthentication from 'expo-local-authentication';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import SettingsScreen from '../../app/settings';
 import BiometricService from '../BiometricService';
 import { isRecord } from '../guards';
@@ -8,6 +11,10 @@ import { i18n } from '../../i18n';
 import { isApprovalPinRequired, resetApprovalPinForTests, setApprovalPinRequired } from '../ApprovalPin';
 
 function isPress(value: unknown): value is () => unknown {
+  return typeof value === 'function';
+}
+
+function isSubmit(value: unknown): value is (pin: string) => unknown {
   return typeof value === 'function';
 }
 
@@ -60,7 +67,7 @@ describe('Settings approval PIN row', () => {
     resetApprovalPinForTests();
     jest.clearAllMocks();
     AppState.currentState = 'active';
-    jest.spyOn(BiometricService, 'isDeviceLoginReady').mockResolvedValue(false);
+    jest.spyOn(BiometricService, 'isDeviceLoginReady').mockResolvedValue(true);
     await i18n.changeLanguage('en');
     await setApprovalPinRequired(false);
     await act(async () => {
@@ -100,7 +107,7 @@ describe('Settings approval PIN row', () => {
 
   it('shows the row with one line of hint and the switch off by default', () => {
     const props: Record<string, unknown> = row().props;
-    expect(props.subtitle).toBe('The app does not give your PIN to the wallet, so every dApp approval asks for it.');
+    expect(props.subtitle).toBe('The app does not give your PIN to the wallet, so every dApp request that signs asks for it.');
     expect(switchValue()).toBe(false);
   });
 
@@ -112,23 +119,86 @@ describe('Settings approval PIN row', () => {
     expect(switchValue()).toBe(true);
   });
 
-  it('turns off after device authentication succeeds', async () => {
+  const modalName: string = 'PinEntryModal';
+  const offModal = () => {
+    const modal = screen.root.findAll((node) => node.type === modalName)[0];
+    return modal && modal.props.title === 'Stop asking for my PIN' ? modal : undefined;
+  };
+  const modalVisible = () =>
+    screen.root.findAll((node) => node.type === modalName)[0]?.props.visible === true;
+  const submitOffPin = async (pin: string) => {
+    const modal = offModal();
+    if (!modal) throw new Error('Missing PIN entry');
+    const props: Record<string, unknown> = modal.props;
+    const { onSubmit } = props;
+    if (!isSubmit(onSubmit)) throw new Error('Missing onSubmit');
+    await act(async () => {
+      onSubmit(pin);
+      await Promise.resolve();
+    });
+  };
+
+  it('asks for the wallet PIN to turn off, and the phone check alone never does', async () => {
     await setApprovalPinRequired(true);
     const authenticate = jest.spyOn(BiometricService, 'authenticate').mockResolvedValue({ success: true });
+    expect(modalVisible()).toBe(false);
     await toggle(false);
-    expect(authenticate).toHaveBeenCalledTimes(1);
-    expect(isApprovalPinRequired()).toBe(false);
+    // The phone's own check is not part of turning off, so it cannot do it.
+    expect(authenticate).not.toHaveBeenCalled();
+    expect(jest.mocked(LocalAuthentication.authenticateAsync)).not.toHaveBeenCalled();
+    expect(modalVisible()).toBe(true);
+    expect(offModal()).toBeDefined();
+    expect(isApprovalPinRequired()).toBe(true);
+    expect(await AsyncStorage.getItem('native_wallet_ask_pin_each_approval')).toBe('on');
   });
 
-  it.each([
-    ['fails', { success: false }],
-    ['is cancelled', { success: false, cancelled: true }],
-  ])('stays on when the authentication %s', async (_name, result) => {
+  it('queues the typed PIN for one check on the wallet screen and leaves the setting on', async () => {
     await setApprovalPinRequired(true);
-    jest.spyOn(BiometricService, 'authenticate').mockResolvedValue(result);
     await toggle(false);
+    await submitOffPin('123456');
+    expect(BiometricService.hasPendingApprovalPinOff()).toBe(true);
+    expect(jest.mocked(router.back)).toHaveBeenCalledTimes(1);
     expect(isApprovalPinRequired()).toBe(true);
-    expect(switchValue()).toBe(true);
+    expect(modalVisible()).toBe(false);
+    BiometricService.clearPendingSecurityOperations();
+  });
+
+  it('cancelling the PIN entry leaves it on and queues nothing', async () => {
+    await setApprovalPinRequired(true);
+    await toggle(false);
+    const modal = offModal();
+    if (!modal) throw new Error('Missing PIN entry');
+    const props: Record<string, unknown> = modal.props;
+    const { onCancel } = props;
+    if (!isPress(onCancel)) throw new Error('Missing onCancel');
+    await act(async () => {
+      onCancel();
+      await Promise.resolve();
+    });
+    expect(BiometricService.hasPendingApprovalPinOff()).toBe(false);
+    expect(isApprovalPinRequired()).toBe(true);
+    expect(modalVisible()).toBe(false);
+  });
+
+  it('shows the row only while Device Login is on, and a stored on stays on while it is hidden', async () => {
+    await setApprovalPinRequired(true);
+    await act<undefined>(() => { screen.unmount(); });
+    jest.spyOn(BiometricService, 'isDeviceLoginReady').mockResolvedValue(false);
+    await act(async () => {
+      screen = await create(<SettingsScreen />);
+    });
+    expect(screen.root.findAllByProps({ title: 'Ask for my PIN at every approval' })).toHaveLength(0);
+    expect(isApprovalPinRequired()).toBe(true);
+  });
+
+  it('tells the user when the save of on failed, and stays on', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    jest.mocked(AsyncStorage.setItem)
+      .mockRejectedValueOnce(new Error('disk full'))
+      .mockRejectedValueOnce(new Error('disk full'));
+    await toggle(true);
+    expect(alert).toHaveBeenCalledWith('Setting not saved', expect.stringContaining('Open Settings again'));
+    expect(isApprovalPinRequired()).toBe(true);
   });
 
   describe('the note under "Lock the app"', () => {
@@ -154,7 +224,7 @@ describe('Settings approval PIN row', () => {
     it('says every approval asks for the PIN while the switch is on', async () => {
       await toggle(true);
       const text = await noteText();
-      expect(text).toContain('Every dApp approval and every send asks for your PIN.');
+      expect(text).toContain('Every dApp request that signs and every send asks for your PIN.');
       expect(text).not.toContain('can be approved without');
     });
   });

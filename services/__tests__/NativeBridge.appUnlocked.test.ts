@@ -157,4 +157,38 @@ describe('NativeBridge APP_UNLOCKED', () => {
     NativeBridge.sendAppUnlocked();
     expect(types()).toEqual([]);
   });
+
+  it('goes out when authorization is granted to a ready page, before the sync reads finish', async () => {
+    // The sync reads display preferences first; hold that read.
+    const prefs = jest.requireMock<{ default: { getUserPreferences: jest.Mock } }>('../WebViewService').default;
+    let release: (value: Record<string, unknown>) => void = () => undefined;
+    prefs.getUserPreferences.mockImplementationOnce(
+      () => new Promise<Record<string, unknown>>((resolve) => { release = resolve; }),
+    );
+    send.mockClear();
+    NativeBridge.setNativeAuthorization(true);
+    expect(types()).toContain('APP_UNLOCKED');
+    expect(types().filter((type) => type === 'APP_UNLOCKED')).toHaveLength(1);
+    release({});
+    await settle();
+    // The sync that follows does not send a second one.
+    expect(types().filter((type) => type === 'APP_UNLOCKED')).toHaveLength(1);
+  });
+
+  it('is sent once the page is ready when it was not ready at the unlock', async () => {
+    NativeBridge.resetWebAppReady();
+    NativeBridge.setNativeAuthorization(true);
+    send.mockClear();
+    // The handshake, with this test's own recording kept in place.
+    await nativeHandle({ type: 'WEB_APP_READY', payload: { documentId: DOCUMENT_ID } });
+    const challenge = send.mock.calls
+      .map(([message]) => message)
+      .find((message) => message.type === 'WEB_DOCUMENT_CHALLENGE');
+    const challengeId = challenge?.payload?.challengeId;
+    if (typeof challengeId !== 'string') throw new Error('Document challenge was not sent');
+    expect(types()).not.toContain('APP_UNLOCKED');
+    await nativeHandle({ type: 'WEB_DOCUMENT_READY', payload: { documentId: DOCUMENT_ID, challengeId } });
+    await settle();
+    expect(types().filter((type) => type === 'APP_UNLOCKED')).toHaveLength(1);
+  });
 });

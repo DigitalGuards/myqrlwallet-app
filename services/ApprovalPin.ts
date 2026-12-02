@@ -25,6 +25,9 @@ let restore: Promise<void> | undefined;
 let writes = Promise.resolve();
 // The stored value is known, so an equal choice needs no write.
 let stored = false;
+// A save of ON failed: the switch is on in memory, but the stored value may
+// still say off. Retried by flushApprovalPinSave().
+let unsavedOn = false;
 const listeners = new Set<Listener>();
 
 /** True unless the setting is known to be off. */
@@ -88,23 +91,44 @@ async function save(value: 'on' | 'off'): Promise<void> {
 
 /**
  * Turning it ON takes effect at once: the held PIN is dropped and the
- * listeners (the bridge) drop the page's copy. Turning it OFF is the caller's
- * business to authenticate first. A failed save of OFF puts ON back.
+ * listeners (the bridge) drop the page's copy. It stays on in memory even when
+ * the save fails, and the result says whether it was saved. Turning it OFF is
+ * the caller's business to check the wallet PIN first (see
+ * BiometricService.executePendingApprovalPinOff). A failed save of OFF puts ON
+ * back. Resolves to true when the value was saved.
  */
-export function setApprovalPinRequired(required: boolean): Promise<void> {
+export function setApprovalPinRequired(required: boolean): Promise<boolean> {
   liveRevision += 1;
   const value = required ? 'on' : 'off';
-  if (required === isApprovalPinRequired() && state !== 'unknown' && stored) return writes;
+  if (required === isApprovalPinRequired() && state !== 'unknown' && stored && !unsavedOn) {
+    return writes.then(() => true);
+  }
   set(value);
   Diagnostics.event('Settings', `approval PIN switch ${value}`);
-  writes = writes.then(async () => {
+  const result = writes.then(async () => {
     try {
       await save(value);
+      unsavedOn = false;
+      return true;
     } catch {
-      if (!required && state === 'off') set('on');
+      if (required) {
+        // Stays on in memory, which is the safe side. The caller tells the user.
+        stored = false;
+        unsavedOn = true;
+      } else if (state === 'off') {
+        set('on');
+      }
+      return false;
     }
   });
-  return writes;
+  writes = result.then(() => undefined);
+  return result;
+}
+
+/** Try again to save an ON that could not be saved. True when nothing is left unsaved. */
+export function flushApprovalPinSave(): Promise<boolean> {
+  if (!unsavedOn || state !== 'on') return Promise.resolve(true);
+  return setApprovalPinRequired(true);
 }
 
 /** Test seam. */
@@ -113,6 +137,7 @@ export function resetApprovalPinForTests(): void {
   liveRevision = 0;
   restore = undefined;
   stored = false;
+  unsavedOn = false;
   writes = Promise.resolve();
-  listeners.clear();
+  // Subscribers stay: the bridge subscribes once, for the life of the app.
 }

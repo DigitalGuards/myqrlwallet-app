@@ -29,6 +29,7 @@ import NativeBridge, { type NativeSecurityContext } from '../services/NativeBrid
 import { createBackgroundLock } from '../services/BackgroundLock';
 import {
   isApprovalPinRequired,
+  flushApprovalPinSave,
   setApprovalPinRequired,
   subscribeApprovalPin,
 } from '../services/ApprovalPin';
@@ -196,6 +197,7 @@ export default function SettingsScreen() {
   const [preventScreenshots, setPreventScreenshots] = useState(false);
   const [changePinAction, setChangePinAction] = useState<SettingsSecurityAction | null>(null);
   const [deviceLoginAction, setDeviceLoginAction] = useState<SettingsSecurityAction | null>(null);
+  const [approvalPinOffAction, setApprovalPinOffAction] = useState<SettingsSecurityAction | null>(null);
   const [dappConnectionCount, setDappConnectionCount] = useState(0);
   const [languageListOpen, setLanguageListOpen] = useState(false);
   const [lockListOpen, setLockListOpen] = useState(false);
@@ -222,6 +224,7 @@ export default function SettingsScreen() {
     if (mounted.current) {
       setChangePinAction(null);
       setDeviceLoginAction(null);
+      setApprovalPinOffAction(null);
     }
   }, []);
 
@@ -283,6 +286,11 @@ export default function SettingsScreen() {
   useLayoutEffect(() => {
     navigation.setOptions({ headerShown: false });
   }, [navigation]);
+
+  // An ON that could not be saved earlier is tried again whenever Settings opens.
+  useEffect(() => {
+    void flushApprovalPinSave();
+  }, []);
 
   const loadWalletStatus = useCallback(async () => {
     const walletExists = await SeedStorageService.hasWallet();
@@ -369,31 +377,29 @@ export default function SettingsScreen() {
     await setLockDelay(choice);
   };
 
-  // Turning it on needs nothing and takes effect at once. Turning it off hands
-  // the page a way to sign without the PIN, so it passes the same device
-  // authentication as turning off Device Login. A cancelled or failed check
-  // leaves it on.
+  // Turning it on needs nothing and takes effect at once, also when the save
+  // fails (it then says so). Turning it off needs the WALLET PIN, typed into the
+  // app's own PIN entry and checked with the wallet page, because the phone's own
+  // check cannot tell the owner from someone who knows the phone code. The PIN
+  // is queued for that one check on the wallet screen and kept nowhere.
   const handleApprovalPinToggle = async (required: boolean) => {
     if (required) {
-      await setApprovalPinRequired(true);
+      const saved = await setApprovalPinRequired(true);
+      if (!saved && mounted.current && focused.current) {
+        Alert.alert(t('settings.approvalPinNotSaved'), t('settings.approvalPinNotSavedHint'));
+      }
       return;
     }
     const action = beginSecurityAction();
     if (!action) return;
-    const authResult = await BiometricService.authenticate(
-      t('settings.approvalPinOffPrompt'),
-      () => isSecurityActionBound(action),
-    );
-    if (!authResult.success) {
-      if (!authResult.cancelled && mounted.current && focused.current) {
-        Alert.alert(t('settings.approvalPinNotChanged'), t('settings.authIncomplete'));
-      }
-      return;
-    }
-    if (!(await waitForForegroundAuthorization(() => isSecurityActionBound(action)))) return;
+    setApprovalPinOffAction(action);
+  };
+
+  const handleApprovalPinOffSubmit = (pin: string, action: SettingsSecurityAction | null) => {
     if (!isSecurityActionCurrent(action)) return;
     invalidateSecurityActions();
-    await setApprovalPinRequired(false);
+    BiometricService.queueApprovalPinOff(pin);
+    router.back();
   };
 
   const handleLanguageChoice = (language: Language) => {
@@ -893,7 +899,7 @@ export default function SettingsScreen() {
               ))}
               <View style={styles.divider} />
               <Text style={styles.lockNote}>
-                {askPinAtApproval
+                {askPinAtApproval || !deviceLoginEnabled
                   ? t('settings.lockAfterNoteAsksPin')
                   : t('settings.lockAfterNote', {
                       method: Platform.select({
@@ -904,7 +910,7 @@ export default function SettingsScreen() {
               </Text>
             </View>
           ) : null}
-          {hasWallet && (
+          {hasWallet && deviceLoginEnabled && (
             <Row
               icon="key-outline"
               tint={C.teal}
@@ -1048,12 +1054,17 @@ export default function SettingsScreen() {
         onCancel={() => handleDeviceLoginPinCancel(changePinAction)}
       />
 
+      {/* One PIN entry serves two requests: enabling Device Login and turning off
+          "ask for my PIN at every approval". */}
       <PinEntryModal
-        visible={deviceLoginAction !== null}
-        title={t('settings.enableLogin')}
-        message={t('settings.enableLoginPin')}
-        onSubmit={(pin) => handleDeviceLoginPinSubmit(pin, deviceLoginAction)}
-        onCancel={() => handleDeviceLoginPinCancel(deviceLoginAction)}
+        visible={deviceLoginAction !== null || approvalPinOffAction !== null}
+        title={approvalPinOffAction !== null ? t('settings.approvalPinOffTitle') : t('settings.enableLogin')}
+        message={approvalPinOffAction !== null ? t('settings.approvalPinOffPin') : t('settings.enableLoginPin')}
+        onSubmit={(pin) => {
+          if (approvalPinOffAction !== null) handleApprovalPinOffSubmit(pin, approvalPinOffAction);
+          else handleDeviceLoginPinSubmit(pin, deviceLoginAction);
+        }}
+        onCancel={() => handleDeviceLoginPinCancel(approvalPinOffAction ?? deviceLoginAction)}
       />
     </SafeAreaView>
   );
