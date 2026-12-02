@@ -49,6 +49,7 @@ import NativeBridge, { type BridgeMessage } from '../NativeBridge';
 import * as Clipboard from 'expo-clipboard';
 import { GracePin } from '../GracePin';
 import { malformed } from '../../test-utils/malformed';
+import { setApprovalPinRequired } from '../ApprovalPin';
 
 const DOCUMENT_ID = 'de'.repeat(16);
 const nativeHandle = NativeBridge.handle.bind(NativeBridge);
@@ -223,4 +224,11 @@ describe('NativeBridge hand-back of the PIN inside the lock delay', () => {
       expect(show).not.toHaveBeenCalled();
     });
   });
+});
+
+
+// These tests run with "ask for my PIN at every approval" off, the setting the
+// earlier behaviour belongs to. The default before the stored value is known is on.
+beforeEach(async () => {
+  await setApprovalPinRequired(false);
 });

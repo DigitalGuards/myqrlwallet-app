@@ -6,6 +6,7 @@ import BiometricService from '../BiometricService';
 import NativeBridge from '../NativeBridge';
 import { isRecord } from '../guards';
 import { runAsPromise } from '../runAsPromise';
+import { setApprovalPinRequired } from '../ApprovalPin';
 
 interface TestInstance {
   props: Record<string, unknown>;
@@ -292,4 +293,11 @@ describe('wallet screen deferred foreground reauthentication', () => {
     expect(getPin).toHaveBeenCalledTimes(2);
     expect(jest.mocked(NativeBridge).sendUnlockWithPinForContext.mock.calls).toHaveLength(0);
   });
+});
+
+
+// These tests run with "ask for my PIN at every approval" off, the setting the
+// earlier behaviour belongs to. The default before the stored value is known is on.
+beforeEach(async () => {
+  await setApprovalPinRequired(false);
 });

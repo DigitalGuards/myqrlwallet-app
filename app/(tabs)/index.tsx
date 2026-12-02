@@ -28,6 +28,7 @@ import Logger from '../../services/Logger';
 import Diagnostics from '../../services/Diagnostics';
 import { createBackgroundLock } from '../../services/BackgroundLock';
 import { GracePin } from '../../services/GracePin';
+import { isApprovalPinRequired } from '../../services/ApprovalPin';
 import { getLockDelayMs, subscribeLockDelay } from '../../services/LockDelay';
 import EmbeddedRouteIntent from '../../services/EmbeddedRouteIntent';
 import { waitForForegroundAuthorization } from '../../services/ForegroundAuthorization';
@@ -110,6 +111,8 @@ export default function WalletScreen() {
   // Every unlock path remembers it, whatever the delay is at that moment, and
   // a lock clears it.
   const rememberUnlockPin = useCallback((pin: string) => {
+    // With the approval PIN switch on there is no PIN to keep for the page.
+    if (isApprovalPinRequired()) return;
     GracePin.remember(pin, NativeBridge.captureDocumentBinding());
   }, []);
 
@@ -187,7 +190,11 @@ export default function WalletScreen() {
     try {
       const result = await BiometricService.getPinWithBiometric(isAttemptBound);
       if (!(await waitForForegroundAuthorization(isAttemptBound))) return;
-      if (
+      if (result.success && result.pin && isApprovalPinRequired()) {
+        // The page never gets the PIN and nothing keeps it.
+        deviceLoginUnlocked.current = true;
+        Logger.debug('WalletScreen', 'Device Login succeeded, PIN kept from the page');
+      } else if (
         result.success &&
         result.pin &&
         NativeBridge.sendUnlockWithPinForContext(result.pin, context)
@@ -466,7 +473,9 @@ export default function WalletScreen() {
           if (result.success && result.pin && isAttemptCurrent()) {
             const pending = { pin: result.pin, context };
             deviceLoginUnlocked.current = true;
-            if (NativeBridge.sendUnlockWithPinIfReady(result.pin, context)) {
+            if (isApprovalPinRequired()) {
+              // The page never gets the PIN and nothing keeps it.
+            } else if (NativeBridge.sendUnlockWithPinIfReady(result.pin, context)) {
               rememberUnlockPin(result.pin);
             } else {
               pendingUnlockPin.current = pending;
@@ -576,7 +585,9 @@ export default function WalletScreen() {
             return;
           }
 
-          if (NativeBridge.sendUnlockWithPinIfReady(pin, context)) {
+          if (isApprovalPinRequired()) {
+            // The page never gets the PIN and nothing keeps it.
+          } else if (NativeBridge.sendUnlockWithPinIfReady(pin, context)) {
             rememberUnlockPin(pin);
           } else {
             pendingUnlockPin.current = { pin, context };
@@ -683,8 +694,11 @@ export default function WalletScreen() {
   const resumeWithinGrace = useCallback((): boolean => {
     const held = GracePin.peek();
     // Device Login is on and no PIN is held: the page could not sign without
-    // a prompt, so the full lock runs.
-    if (!held) {
+    // a prompt, so the full lock runs. With the approval PIN switch on no PIN
+    // is held on purpose, and a held one is never handed over.
+    if (isApprovalPinRequired()) {
+      GracePin.clear();
+    } else if (!held) {
       if (deviceLoginUnlocked.current) return false;
     } else if (!NativeBridge.sendUnlockWithPinForDocument(held.pin, held)) {
       return false;
@@ -789,7 +803,10 @@ export default function WalletScreen() {
     const pendingUnlock = pendingUnlockPin.current;
     if (pendingUnlock) {
       Logger.debug('WalletScreen', 'Sending pending unlock PIN to web');
-      if (NativeBridge.sendUnlockWithPinForContext(pendingUnlock.pin, pendingUnlock.context)) {
+      if (
+        !isApprovalPinRequired() &&
+        NativeBridge.sendUnlockWithPinForContext(pendingUnlock.pin, pendingUnlock.context)
+      ) {
         rememberUnlockPin(pendingUnlock.pin);
       }
       pendingUnlockPin.current = null;

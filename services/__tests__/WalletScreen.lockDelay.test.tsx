@@ -9,6 +9,7 @@ import { GracePin } from '../GracePin';
 import { resetLockDelayForTests, setLockDelay } from '../LockDelay';
 import { isRecord } from '../guards';
 import { runAsPromise } from '../runAsPromise';
+import { setApprovalPinRequired } from '../ApprovalPin';
 
 interface TestInstance {
   props: Record<string, unknown>;
@@ -356,4 +357,11 @@ describe('WalletScreen with a lock delay', () => {
     await transition('active');
     expect(forDocument).not.toHaveBeenCalled();
   });
+});
+
+
+// These tests run with "ask for my PIN at every approval" off, the setting the
+// earlier behaviour belongs to. The default before the stored value is known is on.
+beforeEach(async () => {
+  await setApprovalPinRequired(false);
 });

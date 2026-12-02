@@ -28,6 +28,11 @@ import ScreenSecurityService from '../services/ScreenSecurityService';
 import NativeBridge, { type NativeSecurityContext } from '../services/NativeBridge';
 import { createBackgroundLock } from '../services/BackgroundLock';
 import {
+  isApprovalPinRequired,
+  setApprovalPinRequired,
+  subscribeApprovalPin,
+} from '../services/ApprovalPin';
+import {
   getLockDelayChoice,
   getLockDelayMs,
   lockDelayChoices,
@@ -195,6 +200,7 @@ export default function SettingsScreen() {
   const [languageListOpen, setLanguageListOpen] = useState(false);
   const [lockListOpen, setLockListOpen] = useState(false);
   const lockChoice = useSyncExternalStore(subscribeLockDelay, getLockDelayChoice);
+  const askPinAtApproval = useSyncExternalStore(subscribeApprovalPin, isApprovalPinRequired);
   const currentLanguage: Language = isLanguage(i18n.language) ? i18n.language : 'en';
   const appVersion = Constants.expoConfig?.version || '1.0.0';
   // Which wallet the app is running and, when it ships one, which frontend
@@ -361,6 +367,33 @@ export default function SettingsScreen() {
     if (!isSecurityActionCurrent(action)) return;
     invalidateSecurityActions();
     await setLockDelay(choice);
+  };
+
+  // Turning it on needs nothing and takes effect at once. Turning it off hands
+  // the page a way to sign without the PIN, so it passes the same device
+  // authentication as turning off Device Login. A cancelled or failed check
+  // leaves it on.
+  const handleApprovalPinToggle = async (required: boolean) => {
+    if (required) {
+      await setApprovalPinRequired(true);
+      return;
+    }
+    const action = beginSecurityAction();
+    if (!action) return;
+    const authResult = await BiometricService.authenticate(
+      t('settings.approvalPinOffPrompt'),
+      () => isSecurityActionBound(action),
+    );
+    if (!authResult.success) {
+      if (!authResult.cancelled && mounted.current && focused.current) {
+        Alert.alert(t('settings.approvalPinNotChanged'), t('settings.authIncomplete'));
+      }
+      return;
+    }
+    if (!(await waitForForegroundAuthorization(() => isSecurityActionBound(action)))) return;
+    if (!isSecurityActionCurrent(action)) return;
+    invalidateSecurityActions();
+    await setApprovalPinRequired(false);
   };
 
   const handleLanguageChoice = (language: Language) => {
@@ -869,6 +902,23 @@ export default function SettingsScreen() {
               </Text>
             </View>
           ) : null}
+          {hasWallet && (
+            <Row
+              icon="key-outline"
+              tint={C.teal}
+              title={t('settings.approvalPin')}
+              subtitle={t('settings.approvalPinHint')}
+              right={
+                <Switch
+                  value={askPinAtApproval}
+                  onValueChange={(value) => { void handleApprovalPinToggle(value); }}
+                  trackColor={switchTrack}
+                  thumbColor={switchThumb(askPinAtApproval)}
+                  ios_backgroundColor={C.divider}
+                />
+              }
+            />
+          )}
           {hasWallet && (
             <Row
               icon="keypad"

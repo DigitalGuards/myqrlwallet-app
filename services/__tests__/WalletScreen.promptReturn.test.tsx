@@ -17,6 +17,7 @@ import NativeBridge, { type NativeSecurityContext } from '../NativeBridge';
 import SeedStorageService from '../SeedStorageService';
 import { isRecord } from '../guards';
 import { runAsPromise as mockRunAsPromise } from '../runAsPromise';
+import { setApprovalPinRequired } from '../ApprovalPin';
 
 interface TestInstance {
   props: Record<string, unknown>;
@@ -664,4 +665,11 @@ describe('WalletScreen with real BiometricService prompt-return lifecycle', () =
       expect(jest.mocked(SeedStorageService).getStoredPin.mock.calls).toHaveLength(0);
     }
   );
+});
+
+
+// These tests run with "ask for my PIN at every approval" off, the setting the
+// earlier behaviour belongs to. The default before the stored value is known is on.
+beforeEach(async () => {
+  await setApprovalPinRequired(false);
 });

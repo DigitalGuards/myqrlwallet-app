@@ -16,6 +16,7 @@ import { isRecord } from './guards';
 import { NATIVE_WALLET_BLOCKCHAIN } from './NativeWalletProfile';
 import DeviceLoginState from './DeviceLoginState';
 import { GracePin, type GraceBinding } from './GracePin';
+import { isApprovalPinRequired, subscribeApprovalPin } from './ApprovalPin';
 import { parseConnectDiagnostic } from './ConnectDiagnostic';
 import { isLanguage, type Language } from '../i18n/languages';
 import { applyLanguage, restoreLanguagePreference, savedLanguagePreference } from '../i18n/preference';
@@ -476,6 +477,15 @@ class NativeBridge {
    */
   private sendAppLocked(): void {
     if (this.isWebAppReady && this.activeDocumentId) this.sendToWeb({ type: 'APP_LOCKED' });
+  }
+
+  /**
+   * Drop the page's copy of the PIN at once, without locking. The page's
+   * APP_LOCKED handler clears the injected PIN and does nothing else, which is
+   * what turning on "ask for my PIN at every approval" needs.
+   */
+  dropPagePin(): void {
+    this.sendAppLocked();
   }
 
   invalidateAuthorization(options: { preservePendingDAppIntent?: boolean } = {}): void {
@@ -2150,6 +2160,8 @@ class NativeBridge {
    * Send PIN to web after successful biometric authentication
    */
   private sendUnlockWithPin(pin: string): boolean {
+    // With "ask for my PIN at every approval" on, the page never gets the PIN.
+    if (isApprovalPinRequired()) return false;
     return this.sendToWeb({
       type: 'UNLOCK_WITH_PIN',
       payload: { pin },
@@ -2524,4 +2536,10 @@ class NativeBridge {
   }
 }
 
-export default new NativeBridge();
+const nativeBridge = new NativeBridge();
+// Turning the approval PIN switch on drops the page's copy at once.
+subscribeApprovalPin(() => {
+  if (isApprovalPinRequired()) nativeBridge.dropPagePin();
+});
+
+export default nativeBridge;
