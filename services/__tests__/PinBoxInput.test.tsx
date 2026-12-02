@@ -1,5 +1,5 @@
 import { act, type ReactElement } from 'react';
-import type { TextInput } from 'react-native';
+import { Platform, type TextInput } from 'react-native';
 import { PinBoxInput } from '../../components/PinBoxInput';
 import { isRecord } from '../guards';
 
@@ -65,20 +65,32 @@ describe('PinBoxInput', () => {
 
   afterEach(() => {
     act(() => screen?.unmount());
+    jest.restoreAllMocks();
     screen = undefined;
   });
 
-  it('blurs and then focuses a field that already has focus', async () => {
+  it('on Android blurs and then focuses a field that already has focus', async () => {
     // React Native ignores focus() on the focused field, so without the blur
     // a press could not bring back a keyboard that was hidden underneath.
+    jest.replaceProperty(Platform, 'OS', 'android');
     await render();
     field.focused = true;
     pressBoxes(required(screen));
     expect(calls).toEqual(['blur', 'focus']);
   });
 
-  it('only focuses a field that has no focus', async () => {
+  it('on Android only focuses a field that has no focus', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
     await render();
+    pressBoxes(required(screen));
+    expect(calls).toEqual(['focus']);
+  });
+
+  it('on iOS only focuses, even when the field has focus', async () => {
+    // A tap while typing must not resign and retake first responder.
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    await render();
+    field.focused = true;
     pressBoxes(required(screen));
     expect(calls).toEqual(['focus']);
   });

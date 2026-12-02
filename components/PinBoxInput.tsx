@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { View, Text, TextInput, StyleSheet, Pressable } from 'react-native';
+import { View, Text, TextInput, StyleSheet, Pressable, Platform } from 'react-native';
 import { createThemedStyles, useResolvedTheme } from '../theme/useAppTheme';
 
 export const PIN_MIN_LENGTH = 4;
@@ -44,14 +44,15 @@ export function PinBoxInput({
     if (crossedMax) onFilled?.();
   };
 
-  // React Native skips focus() on the field that already has focus, so a press
-  // would do nothing after the keyboard went away while the field kept focus
-  // (system hide button, notification shade). Blurring first makes the press
-  // bring the keyboard back.
+  // On Android the keyboard can be hidden while the field keeps focus (system
+  // hide button, window focus returning). React Native skips focus() on the
+  // field that already has focus, so a press would do nothing. Blurring first
+  // makes the press bring the keyboard back. iOS keeps the plain focus() so a
+  // tap while typing does not resign and retake first responder.
   const handleBoxesPress = () => {
     const field = fieldRef.current;
     if (!field) return;
-    if (field.isFocused()) field.blur();
+    if (Platform.OS === 'android' && field.isFocused()) field.blur();
     field.focus();
   };
 
