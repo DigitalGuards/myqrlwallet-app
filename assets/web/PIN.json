@@ -1,9 +1,9 @@
 {
   "comment": "Reviewed pin for the wallet document shipped in assets/web/index.html. A build verifies the file against this before it is packaged, so changing the wallet requires changing this file in a reviewed commit.",
-  "frontendCommit": "f137af3a8e65de0d21a98962547a605af5ef9cf1",
+  "frontendCommit": "2887a85a9845e691fcf767bea771f8c12b9ea358",
   "frontendTag": "",
-  "frontendRef": "release/2026-11-rollout-prod at f137af3 (#453: failed dApp requests answer with matching error codes; #459: page title and App Store notice; #460, #461: Settings layout by screen width (the app opens its own settings screen); #462: Ink and blue colours for the light theme; #463: shorscan.com as the explorer host; #465: light theme as a choice in every build, driven by the native shells through window.__QRL_SHELL_THEME__, SET_THEME and THEME_CHANGED; #466: the theme follows the system until the user has chosen, and falls back to dark when a shell has stated nothing). The branch is to merge to main with a merge commit, which keeps the commit reachable.",
+  "frontendRef": "release/relay-redelivery-wallet at 2887a85 (web wallet v3.2.0: #469, #470, #472 relay redelivery, wallet half; #468 desktop send checks; #476 connection events for the app's diagnostics; #477, #478 approval screen without the scroll rule, one-second arming window, APP_UNLOCKED and APP_LOCKED handling). The branch is merged into frontend main with a merge commit, so the commit stays reachable.",
   "walletProfile": "v3-private",
-  "sha256": "fafc9117169d36dff727c992f57c0c195ecec234ef431b854f1728879490ef40",
-  "bytes": 4062593
+  "sha256": "c636c5cee52b1ecba4d353b83aac5d7ee3d832fb0b0416db58f24a3c6cc7c838",
+  "bytes": 4073630
 }
