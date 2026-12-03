@@ -231,6 +231,32 @@ describe('withKeyboardClosedOnLeave config plugin', () => {
     expect(() => addKeyboardClose(previous)).toThrow(/already has an onPause override/);
   });
 
+  it('fails the prebuild when the tag is kept and the helper call is gone', () => {
+    const broken = addKeyboardClose(TEMPLATE).replace(
+      '    dropFieldFocusInWebViews(window.decorView)\n',
+      '',
+    );
+    expect(broken).toContain(TAG);
+    expect(() => addKeyboardClose(broken)).toThrow(/already has an onPause override/);
+  });
+
+  it('fails the prebuild on a foreign onPause with the tag text in a comment elsewhere', () => {
+    const foreign = TEMPLATE.replace(
+      '  override fun getMainComponentName',
+      '  // ' + TAG + '\n  override fun onPause() {\n    super.onPause()\n  }\n\n  override fun getMainComponentName',
+    );
+    expect(foreign).toContain(TAG);
+    expect(() => addKeyboardClose(foreign)).toThrow(/already has an onPause override/);
+  });
+
+  it('names the --no-clean remedy in the error', () => {
+    const foreign = TEMPLATE.replace(
+      '  override fun getMainComponentName',
+      '  override fun onPause() {\n    super.onPause()\n  }\n\n  override fun getMainComponentName',
+    );
+    expect(() => addKeyboardClose(foreign)).toThrow(/without `--no-clean`/);
+  });
+
   it('fails the prebuild on empty input or a missing class', () => {
     expect(() => addKeyboardClose('')).toThrow(/source is empty/);
     expect(() => addKeyboardClose('package x\n')).toThrow(/class MainActivity is not in/);
