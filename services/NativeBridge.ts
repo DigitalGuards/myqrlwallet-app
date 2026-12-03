@@ -467,8 +467,27 @@ class NativeBridge {
     return () => { this.authorizationInvalidatedListeners.delete(listener); };
   }
 
-  private notifyAuthorizationInvalidated(): void {
+  /**
+   * End a waiting QR scan that got no result and tell the page once, so its
+   * scanning state clears. Sent only to the document that asked for the scan,
+   * and also when the app is no longer authorized. The message carries no data.
+   * The scan is cleared first, so a late result or cancel from the scanner
+   * screen is refused and the page never hears a second message.
+   */
+  private cancelPendingQrScan(): void {
+    const request = this.pendingQrScan;
     this.pendingQrScan = null;
+    if (!request) return;
+    if (request.context.documentId === null || request.context.documentId !== this.activeDocumentId) return;
+    try {
+      this.sendToWeb({ type: 'QR_CANCELLED' });
+    } catch {
+      Logger.warn('NativeBridge', 'Could not tell the page that the QR scan ended');
+    }
+  }
+
+  private notifyAuthorizationInvalidated(): void {
+    this.cancelPendingQrScan();
     for (const listener of this.authorizationInvalidatedListeners) {
       try { listener(); } catch { Logger.warn('NativeBridge', 'Authorization listener failed'); }
     }
@@ -539,7 +558,7 @@ class NativeBridge {
    */
   abandonOnLeave(): void {
     this.cancelPendingPinVerification('The app was left');
-    this.pendingQrScan = null;
+    this.cancelPendingQrScan();
     this.awayHold = true;
   }
 
