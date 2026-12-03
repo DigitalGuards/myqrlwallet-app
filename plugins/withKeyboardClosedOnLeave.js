@@ -9,6 +9,9 @@
  * being left reports "keyboard no longer requested" for the wallet's own
  * window and clears the mark.
  *
+ * This covers the activity's own window, where the web view lives. A dialog is
+ * a window of its own and keeps Android's default.
+ *
  * android/ is generated, so this is a config plugin that adds an onPause
  * override to MainActivity.
  */
@@ -19,6 +22,8 @@ const ON_PAUSE_PATTERN = /\boverride\s+fun\s+onPause\s*\(/;
 const METHOD = `  /**
    * The keyboard is closed when the app is left, so Android has no keyboard
    * request to bring back on return. A tap on a field opens it again.
+   * This covers the activity's own window, where the web view lives. A dialog
+   * is a window of its own and keeps Android's default.
    */
   override fun onPause() {
     val inputMethodManager =
