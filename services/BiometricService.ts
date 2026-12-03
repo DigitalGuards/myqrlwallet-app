@@ -9,6 +9,7 @@ import NativeBridge, {
 import Logger from './Logger';
 import DeviceLoginState from './DeviceLoginState';
 import { GracePin } from './GracePin';
+import { setApprovalPinRequired } from './ApprovalPin';
 import { waitForForegroundAuthorization } from './ForegroundAuthorization';
 
 const AUTHENTICATION_FOREGROUND_TIMEOUT_MS = 10_000;
@@ -31,6 +32,7 @@ class BiometricService {
   private pinChangeDroppedByLock = false;
   // In-memory queue for Device Login setup (used during navigation from Settings to WebView tab)
   private pendingDeviceLoginPin: string | null = null;
+  private pendingApprovalPinOffPin: string | null = null;
   private securityOperationGeneration = 0;
   private activeAuthenticationPrompts = 0;
   private pendingAuthenticationReturns = new Set<object>();
@@ -109,6 +111,7 @@ class BiometricService {
     }
     this.pendingPinChange = null;
     this.pendingDeviceLoginPin = null;
+    this.pendingApprovalPinOffPin = null;
   }
 
   private isSecurityOperationCurrent(operationGeneration: number, walletGeneration: number): boolean {
@@ -667,6 +670,59 @@ class BiometricService {
     this.pendingDeviceLoginPin = null; // Clear immediately to prevent re-execution
 
     return this.setupDeviceLogin(pin);
+  }
+
+  /**
+   * Turning "Ask for my PIN at every approval" off needs the wallet PIN. The
+   * phone's own check plays no part, because it cannot tell the owner from
+   * someone who knows the phone code. Settings collects the PIN and queues it
+   * here. The wallet screen runs the check once the wallet page is
+   * active, because the page's JavaScript is throttled while Settings is open.
+   * The PIN lives only in this field until that one check, and nothing keeps
+   * it afterwards.
+   */
+  queueApprovalPinOff(pin: string): void {
+    this.pendingApprovalPinOffPin = pin;
+  }
+
+  hasPendingApprovalPinOff(): boolean {
+    return this.pendingApprovalPinOffPin !== null;
+  }
+
+  /**
+   * Check the queued PIN with the wallet page the way Device Login setup does
+   * (NativeBridge.verifyPin). The page counts a wrong PIN against the wallet's
+   * own attempt limit. Only a verified PIN turns the setting off; a wrong PIN,
+   * a page that is not ready and a check that gets no answer leave it on.
+   * An error text comes only from the page's own answer; every other failure
+   * has none, so the caller shows its own plain line.
+   */
+  async executePendingApprovalPinOff(): Promise<{
+    success: boolean;
+    error?: string;
+    // Set when the PIN itself was right but the change did not happen.
+    reason?: 'stale' | 'save';
+  }> {
+    const pin = this.pendingApprovalPinOffPin;
+    this.pendingApprovalPinOffPin = null;
+    if (pin === null) return { success: false };
+    const operationGeneration = this.securityOperationGeneration;
+    const walletGeneration = SeedStorageService.getWalletGeneration();
+    const isCurrent = () =>
+      this.isSecurityOperationCurrent(operationGeneration, walletGeneration);
+    try {
+      const verified = await NativeBridge.verifyPin(pin, 30000);
+      if (!verified.success) {
+        return { success: false, error: verified.error || 'Incorrect PIN' };
+      }
+      if (!isCurrent()) return { success: false, reason: 'stale' };
+      const saved = await setApprovalPinRequired(false);
+      if (!saved) return { success: false, reason: 'save' };
+      return { success: true };
+    } catch (error) {
+      Logger.error('BiometricService', 'Approval PIN check failed:', error);
+      return { success: false };
+    }
   }
 
   /**
