@@ -59,6 +59,7 @@ const METHOD = `  /**
   /**
    * Runs the fixed blur script in every web view under the given view. The
    * script holds no data from outside and the view focus stays where it is.
+   * A missing child is skipped.
    */
   private fun dropFieldFocusInWebViews(view: android.view.View) {
     if (view is android.webkit.WebView) {
@@ -67,7 +68,7 @@ const METHOD = `  /**
     }
     if (view is android.view.ViewGroup) {
       for (index in 0 until view.childCount) {
-        dropFieldFocusInWebViews(view.getChildAt(index))
+        view.getChildAt(index)?.let { dropFieldFocusInWebViews(it) }
       }
     }
   }`;

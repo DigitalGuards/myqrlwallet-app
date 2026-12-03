@@ -50,6 +50,43 @@ const PREVIOUS_VERSION_METHOD = `  override fun onPause() {
     super.onPause()
   }`;
 
+/** The whole generated block, written out in full. Changing the Kotlin means changing it here too. */
+const EXPECTED_BLOCK = `  /**
+   * The keyboard is closed when the app is left, so Android has no keyboard
+   * request to bring back on return. A tap on a field opens it again.
+   * The page's focused text field is blurred in the same step, from the
+   * activity itself, so the page holds no field focus at the return even when
+   * the React Native message about the background arrives late. The web view
+   * keeps its Android view focus.
+   * This covers the activity's own window, where the web view lives. A dialog
+   * is a window of its own and keeps Android's default.
+   */
+  override fun onPause() {
+    // withKeyboardClosedOnLeave v2
+    val inputMethodManager =
+      getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+    inputMethodManager?.hideSoftInputFromWindow(window.decorView.windowToken, 0)
+    dropFieldFocusInWebViews(window.decorView)
+    super.onPause()
+  }
+
+  /**
+   * Runs the fixed blur script in every web view under the given view. The
+   * script holds no data from outside and the view focus stays where it is.
+   * A missing child is skipped.
+   */
+  private fun dropFieldFocusInWebViews(view: android.view.View) {
+    if (view is android.webkit.WebView) {
+      view.evaluateJavascript("(function(){try{var a=document.activeElement;if(a&&(a instanceof HTMLInputElement||a instanceof HTMLTextAreaElement||a instanceof HTMLSelectElement||a.isContentEditable===true)){a.blur();}}catch(e){}return 0;})()", null)
+      return
+    }
+    if (view is android.view.ViewGroup) {
+      for (index in 0 until view.childCount) {
+        view.getChildAt(index)?.let { dropFieldFocusInWebViews(it) }
+      }
+    }
+  }`;
+
 /** The index of the brace that closes the class MainActivity body. */
 function classCloseIndex(source: string): number {
   const classOpen = source.indexOf('{', source.indexOf('class MainActivity'));
@@ -74,6 +111,13 @@ describe('withKeyboardClosedOnLeave config plugin', () => {
     expect(result).toContain('super.onPause()');
     expect(result).toContain('android.view.inputmethod.InputMethodManager');
     expect(result).toContain('android.content.Context.INPUT_METHOD_SERVICE');
+  });
+
+  it('adds exactly the expected block, last in the class', () => {
+    const result = addKeyboardClose(TEMPLATE);
+    expect(result).toContain(EXPECTED_BLOCK);
+    expect(count(result, EXPECTED_BLOCK)).toBe(1);
+    expect(result.endsWith(EXPECTED_BLOCK + '\n}\n')).toBe(true);
   });
 
   it('hides the keyboard, then drops the field focus, then calls super', () => {
