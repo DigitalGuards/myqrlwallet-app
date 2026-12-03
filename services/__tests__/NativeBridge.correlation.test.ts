@@ -44,6 +44,7 @@ import SeedStorageService from '../SeedStorageService';
 import DAppConnectionStore from '../DAppConnectionStore';
 import * as Crypto from 'expo-crypto';
 import type WebView from 'react-native-webview';
+import { setApprovalPinRequired } from '../ApprovalPin';
 
 const CHANNEL_ID = '11111111-1111-4111-8111-111111111111';
 const mockGetDeviceCredential = jest.spyOn(SeedStorageService, 'getDeviceCredential');
@@ -377,4 +378,11 @@ describe('NativeBridge correlation and generation boundaries', () => {
     expect(NativeBridge.getIsWebAppReady()).toBe(true);
     send.mockRestore();
   });
+});
+
+
+// These tests run with "ask for my PIN at every approval" off, the setting the
+// earlier behaviour belongs to. The default before the stored value is known is on.
+beforeEach(async () => {
+  await setApprovalPinRequired(false);
 });

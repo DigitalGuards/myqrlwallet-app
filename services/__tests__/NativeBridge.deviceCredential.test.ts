@@ -52,6 +52,7 @@ import SeedStorageService, { type SeedBackup } from '../SeedStorageService';
 import Logger from '../Logger';
 import { runAsPromise } from '../runAsPromise';
 import { malformed } from '../../test-utils/malformed';
+import { setApprovalPinRequired } from '../ApprovalPin';
 
 const mockGetDeviceCredential =
   jest.spyOn(SeedStorageService, 'getDeviceCredential');
@@ -974,4 +975,11 @@ describe('NativeBridge device credential protocol', () => {
     expect(mockStorePin).not.toHaveBeenCalled();
     send.mockRestore();
   });
+});
+
+
+// These tests run with "ask for my PIN at every approval" off, the setting the
+// earlier behaviour belongs to. The default before the stored value is known is on.
+beforeEach(async () => {
+  await setApprovalPinRequired(false);
 });
