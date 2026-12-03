@@ -1,4 +1,7 @@
-import { transformMainActivity as addKeyboardClose } from '../../plugins/withKeyboardClosedOnLeave.js';
+import {
+  transformMainActivity as addKeyboardClose,
+  BLUR_SCRIPT,
+} from '../../plugins/withKeyboardClosedOnLeave.js';
 import { transformMainActivity as addBackgroundOnBack } from '../../plugins/withBackgroundOnBack.js';
 
 /** The Expo SDK 54 template's MainActivity, as prebuild writes it. */
@@ -36,26 +39,96 @@ class MainActivity : ReactActivity() {
 const count = (text: string, needle: string) => text.split(needle).length - 1;
 const HIDE_CALL = 'hideSoftInputFromWindow(window.decorView.windowToken, 0)';
 const ON_PAUSE = 'override fun onPause()';
+const HELPER = 'private fun dropFieldFocusInWebViews(';
+const TAG = '// withKeyboardClosedOnLeave v2';
+
+/** The onPause method of the previous version of this plugin, with no tag. */
+const PREVIOUS_VERSION_METHOD = `  override fun onPause() {
+    val inputMethodManager =
+      getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+    inputMethodManager?.hideSoftInputFromWindow(window.decorView.windowToken, 0)
+    super.onPause()
+  }`;
+
+/** The index of the brace that closes the class MainActivity body. */
+function classCloseIndex(source: string): number {
+  const classOpen = source.indexOf('{', source.indexOf('class MainActivity'));
+  let depth = 0;
+  for (let index = classOpen; index < source.length; index += 1) {
+    if (source[index] === '{') depth += 1;
+    else if (source[index] === '}') {
+      depth -= 1;
+      if (depth === 0) return index;
+    }
+  }
+  return -1;
+}
 
 describe('withKeyboardClosedOnLeave config plugin', () => {
   it('adds the onPause method once', () => {
     const result = addKeyboardClose(TEMPLATE);
     expect(count(result, ON_PAUSE)).toBe(1);
     expect(count(result, HIDE_CALL)).toBe(1);
+    expect(count(result, HELPER)).toBe(1);
+    expect(count(result, TAG)).toBe(1);
     expect(result).toContain('super.onPause()');
     expect(result).toContain('android.view.inputmethod.InputMethodManager');
     expect(result).toContain('android.content.Context.INPUT_METHOD_SERVICE');
   });
 
-  it('hides the keyboard before calling super', () => {
+  it('hides the keyboard, then drops the field focus, then calls super', () => {
     const result = addKeyboardClose(TEMPLATE);
-    expect(result.indexOf(HIDE_CALL)).toBeLessThan(result.indexOf('super.onPause()'));
+    const hide = result.indexOf(HIDE_CALL);
+    const drop = result.indexOf('dropFieldFocusInWebViews(window.decorView)');
+    const sup = result.indexOf('super.onPause()');
+    expect(hide).toBeGreaterThan(-1);
+    expect(hide).toBeLessThan(drop);
+    expect(drop).toBeLessThan(sup);
+  });
+
+  it('puts the method and the helper inside the class', () => {
+    const result = addKeyboardClose(TEMPLATE);
+    const close = classCloseIndex(result);
+    expect(result.indexOf(HELPER)).toBeGreaterThan(result.indexOf(ON_PAUSE));
+    expect(result.indexOf(HELPER)).toBeLessThan(close);
+  });
+
+  it('keeps the web view focus: no clearFocus and no requestFocus', () => {
+    const result = addKeyboardClose(TEMPLATE);
+    expect(result).not.toContain('clearFocus');
+    expect(result).not.toContain('requestFocus');
+  });
+
+  it('runs the fixed script in every web view under the window', () => {
+    const result = addKeyboardClose(TEMPLATE);
+    expect(result).toContain('view is android.webkit.WebView');
+    expect(result).toContain('view is android.view.ViewGroup');
+    expect(result).toContain('view.evaluateJavascript("' + BLUR_SCRIPT + '", null)');
+  });
+
+  it('holds the script in one plain Kotlin string literal', () => {
+    expect(BLUR_SCRIPT).not.toMatch(/[$\\"`\n\r]/);
+    for (const kind of [
+      'HTMLInputElement',
+      'HTMLTextAreaElement',
+      'HTMLSelectElement',
+      'isContentEditable',
+    ]) {
+      expect(BLUR_SCRIPT).toContain(kind);
+    }
+    expect(BLUR_SCRIPT).toContain('try{');
+    expect(BLUR_SCRIPT).toContain('catch(e){}');
+    const result = addKeyboardClose(TEMPLATE);
+    const line = result.split('\n').find((text) => text.includes('evaluateJavascript(')) ?? '';
+    // Two double quotes on the call line: one opening, one closing literal.
+    expect(count(line, '"')).toBe(2);
   });
 
   it('carries a doc comment above the method', () => {
     const result = addKeyboardClose(TEMPLATE);
     expect(result).toMatch(/\*\/\n {2}override fun onPause\(\)/);
     expect(result).toContain('A tap on a field opens it again.');
+    expect(result).toMatch(/\*\/\n {2}private fun dropFieldFocusInWebViews\(/);
   });
 
   it('keeps the rest of the source as it was', () => {
@@ -73,18 +146,7 @@ describe('withKeyboardClosedOnLeave config plugin', () => {
     const result = addKeyboardClose(TEMPLATE);
     expect(count(result, '{')).toBe(count(result, '}'));
     const classOpen = result.indexOf('{', result.indexOf('class MainActivity'));
-    let depth = 0;
-    let classClose = -1;
-    for (let index = classOpen; index < result.length; index += 1) {
-      if (result[index] === '{') depth += 1;
-      else if (result[index] === '}') {
-        depth -= 1;
-        if (depth === 0) {
-          classClose = index;
-          break;
-        }
-      }
-    }
+    const classClose = classCloseIndex(result);
     const methodAt = result.indexOf(ON_PAUSE);
     expect(methodAt).toBeGreaterThan(classOpen);
     expect(methodAt).toBeLessThan(classClose);
@@ -94,11 +156,13 @@ describe('withKeyboardClosedOnLeave config plugin', () => {
   it('works together with the back-press transform in both orders', () => {
     const keyboardFirst = addBackgroundOnBack(addKeyboardClose(TEMPLATE));
     const backFirst = addKeyboardClose(addBackgroundOnBack(TEMPLATE));
+    expect(keyboardFirst).toBe(backFirst);
     for (const result of [keyboardFirst, backFirst]) {
       expect(count(result, ON_PAUSE)).toBe(1);
       expect(count(result, 'override fun invokeDefaultOnBackPressed()')).toBe(1);
       expect(count(result, 'moveTaskToBack(true)')).toBe(1);
       expect(count(result, HIDE_CALL)).toBe(1);
+      expect(count(result, HELPER)).toBe(1);
       expect(count(result, '{')).toBe(count(result, '}'));
     }
     // Running either transform again changes nothing.
@@ -112,6 +176,15 @@ describe('withKeyboardClosedOnLeave config plugin', () => {
       '  override fun onPause() {\n    super.onPause()\n  }\n\n  override fun getMainComponentName',
     );
     expect(() => addKeyboardClose(foreign)).toThrow(/already has an onPause override/);
+  });
+
+  it('fails the prebuild on an onPause from the previous version of this plugin', () => {
+    const previous = TEMPLATE.replace(
+      '  override fun getMainComponentName',
+      PREVIOUS_VERSION_METHOD + '\n\n  override fun getMainComponentName',
+    );
+    expect(previous).toContain(HIDE_CALL);
+    expect(() => addKeyboardClose(previous)).toThrow(/already has an onPause override/);
   });
 
   it('fails the prebuild on empty input or a missing class', () => {
