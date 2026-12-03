@@ -86,6 +86,7 @@ jest.mock('../SeedStorageService', () => ({
 jest.mock('../NativeBridge', () => ({
   NATIVE_PIN_CHANGE_AMBIGUOUS_ERROR: 'ambiguous',
   NATIVE_PIN_COMMIT_ERROR: 'commit failed',
+  captureDocumentBinding: jest.fn(() => null),
   captureSecurityContext: jest.fn(() => ({ authorizationGeneration: mockGeneration })),
   isSecurityContextCurrent: jest.fn(
     (context: Pick<NativeSecurityContext, 'authorizationGeneration'>) =>

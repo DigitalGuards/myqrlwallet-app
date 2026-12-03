@@ -8,6 +8,7 @@ import NativeBridge, {
 } from './NativeBridge';
 import Logger from './Logger';
 import DeviceLoginState from './DeviceLoginState';
+import { GracePin } from './GracePin';
 import { waitForForegroundAuthorization } from './ForegroundAuthorization';
 
 const AUTHENTICATION_FOREGROUND_TIMEOUT_MS = 10_000;
@@ -552,6 +553,7 @@ class BiometricService {
    * Disable device login
    */
   async disableDeviceLogin(isAuthorized?: () => boolean): Promise<void> {
+    GracePin.clear();
     await DeviceLoginState.disable(isAuthorized);
   }
 
@@ -580,6 +582,7 @@ class BiometricService {
    * @param newPin The new PIN to set
    */
   queuePinChange(oldPin: string, newPin: string): void {
+    GracePin.clear();
     this.pendingPinChange = { oldPin, newPin };
   }
 

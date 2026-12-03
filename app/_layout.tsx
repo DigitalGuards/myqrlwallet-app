@@ -19,6 +19,7 @@ import { normalizeQrlConnectDeepLink } from '../services/DAppDeepLink';
 import { embeddedHashRouteForWalletUrl } from '../services/EmbeddedDeepLink';
 import EmbeddedRouteIntent from '../services/EmbeddedRouteIntent';
 import { restoreLanguagePreference } from '../i18n/preference';
+import { restoreLockDelay } from '../services/LockDelay';
 import { restoreThemeWithinDeadline, startThemePlatform } from '../theme/preference';
 import { usePalette, useResolvedTheme } from '../theme/useAppTheme';
 
@@ -145,6 +146,7 @@ export default function RootLayout() {
   useEffect(() => {
     if (bootReady) {
       void restoreLanguagePreference();
+      void restoreLockDelay();
     }
   }, [bootReady]);
 

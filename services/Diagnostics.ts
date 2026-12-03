@@ -11,6 +11,8 @@
  * string is scrubbed and truncated before it is kept.
  */
 
+import { formatConnectDiagnostic, type ConnectDiagnosticLine } from './ConnectDiagnostic';
+
 export type DiagnosticLevel = 'warn' | 'error' | 'event';
 
 interface DiagnosticEntry {
@@ -23,6 +25,9 @@ interface DiagnosticEntry {
 export const DIAGNOSTICS_MAX_ENTRIES = 200;
 export const DIAGNOSTICS_MAX_BYTES = 24 * 1024;
 export const DIAGNOSTICS_MAX_FIELD_CHARS = 240;
+
+export const CONNECT_DIAGNOSTICS_MAX_LINES = 300;
+export const CONNECT_DIAGNOSTICS_MAX_PER_SECOND = 20;
 
 const SENSITIVE_KEY =
   /\b([A-Za-z_]*(?:pin|seed|mnemonic|token|challenge|credential|secret|password|passphrase|private|session|key)[A-Za-z_]*)\s*[:=]\s*("[^"]*"|'[^']*'|\S+)/gi;
@@ -74,9 +79,22 @@ function utf8Length(text: string): number {
   return bytes;
 }
 
+interface ConnectEntry {
+  at: number;
+  line: string;
+}
+
 class Diagnostics {
   private entries: DiagnosticEntry[] = [];
   private totalBytes = 0;
+  // The dApp connection lines live in their own ring so they cannot push the
+  // lifecycle lines out. They are built by the app from validated parts only.
+  private connectEntries: ConnectEntry[] = [];
+  private connectWindowStart = 0;
+  private connectWindowCount = 0;
+  private connectDroppedInvalid = 0;
+  private connectDroppedRate = 0;
+  private connectDroppedUnauthenticated = 0;
 
   record(level: DiagnosticLevel, prefix: string, message: string, data?: unknown): void {
     const detail = describeData(data);
@@ -99,6 +117,46 @@ class Diagnostics {
     this.record('event', prefix, message);
   }
 
+  /**
+   * A parsed connection report that passed the exact-match check. The line is
+   * formatted here, so no caller can hand this ring free text.
+   *
+   * Size of the copied text: the lifecycle ring is bounded by
+   * DIAGNOSTICS_MAX_BYTES. The connect ring adds at most
+   * CONNECT_DIAGNOSTICS_MAX_LINES lines of CONNECT_DIAGNOSTIC_MAX_LINE_CHARS
+   * characters plus a 25 character timestamp and a newline each, and one
+   * summary line.
+   */
+  recordConnect(report: ConnectDiagnosticLine): void {
+    const line = formatConnectDiagnostic(report);
+    const at = Date.now();
+    if (at - this.connectWindowStart >= 1000 || at < this.connectWindowStart) {
+      this.connectWindowStart = at;
+      this.connectWindowCount = 0;
+    }
+    if (this.connectWindowCount >= CONNECT_DIAGNOSTICS_MAX_PER_SECOND) {
+      this.connectDroppedRate += 1;
+      return;
+    }
+    this.connectWindowCount += 1;
+    this.connectEntries.push({ at, line });
+    if (this.connectEntries.length > CONNECT_DIAGNOSTICS_MAX_LINES) this.connectEntries.shift();
+  }
+
+  /** A connection report that failed validation. Only counted. */
+  countConnectInvalid(): void {
+    this.connectDroppedInvalid += 1;
+  }
+
+  /** A report that arrived before the document handshake or from another document. Only counted. */
+  countConnectUnauthenticated(): void {
+    this.connectDroppedUnauthenticated += 1;
+  }
+
+  connectSize(): number {
+    return this.connectEntries.length;
+  }
+
   size(): number {
     return this.entries.length;
   }
@@ -106,12 +164,25 @@ class Diagnostics {
   clear(): void {
     this.entries = [];
     this.totalBytes = 0;
+    this.connectEntries = [];
+    this.connectWindowStart = 0;
+    this.connectWindowCount = 0;
+    this.connectDroppedInvalid = 0;
+    this.connectDroppedRate = 0;
+    this.connectDroppedUnauthenticated = 0;
   }
 
   /** Plain text for the user to paste into a support message. */
   export(header: string[] = []): string {
     const lines = this.entries.map((entry) => `${new Date(entry.at).toISOString()} ${entry.line}`);
-    return [...header, `entries: ${lines.length}`, ...lines].join('\n');
+    const connectLines = this.connectEntries.map((entry) => `${new Date(entry.at).toISOString()} ${entry.line}`);
+    return [
+      ...header,
+      `entries: ${lines.length}`,
+      ...lines,
+      `connect lines: ${connectLines.length}, dropped invalid: ${this.connectDroppedInvalid}, dropped by rate limit: ${this.connectDroppedRate}, dropped before handshake: ${this.connectDroppedUnauthenticated}`,
+      ...connectLines,
+    ].join('\n');
   }
 }
 

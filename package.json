@@ -1,7 +1,7 @@
 {
   "name": "myqrlwallet",
   "main": "expo-router/entry",
-  "version": "1.5.4",
+  "version": "1.5.5",
   "scripts": {
     "start": "expo start",
     "reset-project": "node ./scripts/reset-project.js",
@@ -93,7 +93,10 @@
     "@xmldom/xmldom": "0.8.15",
     "postcss": "8.5.25",
     "tar": "7.5.22",
-    "shell-quote": "1.11.0"
+    "shell-quote": "1.11.0",
+    "minimatch@11": "11.0.9",
+    "ws@7": "7.5.14",
+    "ws@8": "8.23.0"
   },
   "private": true
 }

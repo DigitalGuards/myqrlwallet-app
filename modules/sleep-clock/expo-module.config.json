@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["SleepClockModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.sleepclock.SleepClockModule"]
+  }
+}

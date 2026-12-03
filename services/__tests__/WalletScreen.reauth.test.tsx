@@ -70,6 +70,7 @@ jest.mock('../BiometricService', () => ({
 jest.mock('../NativeBridge', () => {
   let generation = 0;
   return {
+    captureDocumentBinding: jest.fn(() => null),
     captureSecurityContext: jest.fn(() => ({
       authorizationGeneration: generation,
     })),

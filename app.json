@@ -2,7 +2,7 @@
   "expo": {
     "name": "MyQRLWallet",
     "slug": "myqrlwallet",
-    "version": "1.5.4",
+    "version": "1.5.5",
     "orientation": "portrait",
     "icon": "./assets/images/myqrlwallet/applogo.png",
     "scheme": [
@@ -117,6 +117,7 @@
         }
       ],
       "./plugins/withBackgroundOnBack",
+      "./plugins/withKeyboardHiddenOnReturn",
       [
         "expo-localization",
         {
