@@ -89,21 +89,20 @@ describe('NativeBridge ends a waiting QR scan toward the page', () => {
   const scan = jest.fn<undefined, [NativeQrScanRequest]>();
 
   // The real sendToWeb runs; only the web view is a stand-in that records scripts.
-  const pageMessages = (): { type: string; documentId: unknown }[] =>
-    injected.map((script) => {
-      const literal = /JSON\.parse\((".*")\);/.exec(script)?.[1];
-      if (!literal) throw new Error('Injected script has no message');
-      const text: unknown = JSON.parse(literal);
-      if (typeof text !== 'string') throw new Error('Injected message is not a string');
-      const message: unknown = JSON.parse(text);
-      if (typeof message !== 'object' || message === null || !('type' in message) || typeof message.type !== 'string') {
-        throw new Error('Injected message has no type');
-      }
-      const payload = 'payload' in message ? message.payload : undefined;
-      const documentId = typeof payload === 'object' && payload !== null && 'documentId' in payload ? payload.documentId : undefined;
-      return { type: message.type, documentId };
-    });
+  const parseScript = (script: string): { type: string; payload: unknown } => {
+    const literal = /JSON\.parse\((".*")\);/.exec(script)?.[1];
+    if (!literal) throw new Error('Injected script has no message');
+    const text: unknown = JSON.parse(literal);
+    if (typeof text !== 'string') throw new Error('Injected message is not a string');
+    const message: unknown = JSON.parse(text);
+    if (typeof message !== 'object' || message === null || !('type' in message) || typeof message.type !== 'string') {
+      throw new Error('Injected message has no type');
+    }
+    return { type: message.type, payload: 'payload' in message ? message.payload : undefined };
+  };
+  const pageMessages = () => injected.map(parseScript);
   const cancelled = () => pageMessages().filter((message) => message.type === 'QR_CANCELLED');
+  const CANCEL_MESSAGE = { type: 'QR_CANCELLED', payload: { documentId: DOCUMENT_ID } };
 
   async function startScan(): Promise<NativeQrScanRequest> {
     scan.mockClear();
@@ -132,7 +131,7 @@ describe('NativeBridge ends a waiting QR scan toward the page', () => {
     const request = await startScan();
     NativeBridge.abandonOnLeave();
     expect(cancelled()).toHaveLength(1);
-    expect(cancelled()[0]).toEqual({ type: 'QR_CANCELLED', documentId: DOCUMENT_ID });
+    expect(cancelled()).toEqual([CANCEL_MESSAGE]);
     expect(NativeBridge.sendQRResult('qrlconnect://?q=fixture', request)).toBe(false);
     expect(NativeBridge.sendQRCancelled(request)).toBe(false);
     expect(pageMessages().filter((message) => message.type === 'QR_RESULT')).toHaveLength(0);
@@ -142,9 +141,8 @@ describe('NativeBridge ends a waiting QR scan toward the page', () => {
   it('tells the page once after APP_LOCKED when the lock engages', async () => {
     const request = await startScan();
     NativeBridge.invalidateAuthorization();
-    const types = pageMessages().map((message) => message.type);
-    expect(types).toEqual(['APP_LOCKED', 'QR_CANCELLED']);
-    expect(cancelled()[0]?.documentId).toBe(DOCUMENT_ID);
+    expect(pageMessages().map((message) => message.type)).toEqual(['APP_LOCKED', 'QR_CANCELLED']);
+    expect(cancelled()).toEqual([CANCEL_MESSAGE]);
     expect(NativeBridge.sendQRResult('qrlconnect://?q=fixture', request)).toBe(false);
     expect(NativeBridge.sendQRCancelled(request)).toBe(false);
     expect(cancelled()).toHaveLength(1);
@@ -172,7 +170,7 @@ describe('NativeBridge ends a waiting QR scan toward the page', () => {
     expect(cancelled()).toHaveLength(1);
   });
 
-  it('sends nothing to a new page document when the asking document is gone', async () => {
+  it('a document reset ends the waiting scan with no message and nothing reaches the new document', async () => {
     await startScan();
     NativeBridge.resetWebAppReady();
     await authenticateDocument(OTHER_DOCUMENT_ID);
@@ -188,5 +186,61 @@ describe('NativeBridge ends a waiting QR scan toward the page', () => {
     expect(() => {
       NativeBridge.invalidateAuthorization();
     }).not.toThrow();
+  });
+
+  describe('when the injection throws', () => {
+    beforeEach(() => {
+      NativeBridge.setWebViewRef({
+        // Only the QR_CANCELLED injection fails: APP_LOCKED is sent by code that is not part of this change.
+        current: standIn((script) => {
+          if (parseScript(script).type === 'QR_CANCELLED') throw new Error('injection failed');
+        }),
+      });
+    });
+
+    it('the leave does not throw and still holds the app away', async () => {
+      await startScan();
+      expect(() => {
+        NativeBridge.abandonOnLeave();
+      }).not.toThrow();
+      scan.mockClear();
+      await nativeHandle({ type: 'SCAN_QR', payload: { documentId: DOCUMENT_ID } });
+      expect(scan).not.toHaveBeenCalled();
+    });
+
+    it('the lock does not throw and the app is unauthorized afterwards', async () => {
+      await startScan();
+      expect(() => {
+        NativeBridge.invalidateAuthorization();
+      }).not.toThrow();
+      // sendAppUnlocked refuses while the app is not authorized.
+      expect(NativeBridge.sendAppUnlocked()).toBe(false);
+    });
+  });
+
+  it('clears the scan before it sends, so a cancel from inside the injection is refused', async () => {
+    const request = await startScan();
+    const reentrant: boolean[] = [];
+    NativeBridge.setWebViewRef({
+      current: standIn((script) => {
+        injected.push(script);
+        if (parseScript(script).type === 'QR_CANCELLED') reentrant.push(NativeBridge.sendQRCancelled(request));
+      }),
+    });
+    NativeBridge.abandonOnLeave();
+    expect(reentrant).toEqual([false]);
+    expect(cancelled()).toEqual([CANCEL_MESSAGE]);
+  });
+
+  it('a wallet clear tells the asking page after APP_LOCKED, once, and refuses late calls', async () => {
+    const request = await startScan();
+    NativeBridge.beginWalletClear();
+    expect(pageMessages().map((message) => message.type)).toEqual(['APP_LOCKED', 'QR_CANCELLED']);
+    expect(cancelled()).toEqual([CANCEL_MESSAGE]);
+    expect(NativeBridge.sendQRResult('qrlconnect://?q=fixture', request)).toBe(false);
+    expect(NativeBridge.sendQRCancelled(request)).toBe(false);
+    expect(cancelled()).toHaveLength(1);
+    expect(pageMessages().filter((message) => message.type === 'QR_RESULT')).toHaveLength(0);
+    NativeBridge.endWalletClear();
   });
 });
