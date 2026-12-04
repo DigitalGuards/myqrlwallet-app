@@ -20,6 +20,7 @@ import { embeddedHashRouteForWalletUrl } from '../services/EmbeddedDeepLink';
 import EmbeddedRouteIntent from '../services/EmbeddedRouteIntent';
 import { restoreLanguagePreference } from '../i18n/preference';
 import { restoreLockDelay } from '../services/LockDelay';
+import { restoreApprovalPin } from '../services/ApprovalPin';
 import { restoreThemeWithinDeadline, startThemePlatform } from '../theme/preference';
 import { usePalette, useResolvedTheme } from '../theme/useAppTheme';
 
@@ -121,6 +122,13 @@ export default function RootLayout() {
           }),
           'pin_exists marker repair',
         );
+        // The approval PIN switch is read before the splash goes, so a Device Login
+        // right after start already knows it. Until it is known it counts as on.
+        try {
+          await withBootTimeout(restoreApprovalPin(), 'approval PIN setting');
+        } catch (error) {
+          Logger.error('RootLayout', 'Failed to restore the approval PIN setting:', error);
+        }
         // The theme code makes its first native calls here, with the other boot steps and
         // never while the bundle evaluates or during the first render.
         try {

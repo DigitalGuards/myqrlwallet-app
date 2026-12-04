@@ -16,6 +16,7 @@ import { isRecord } from './guards';
 import { NATIVE_WALLET_BLOCKCHAIN } from './NativeWalletProfile';
 import DeviceLoginState from './DeviceLoginState';
 import { GracePin, type GraceBinding } from './GracePin';
+import { isApprovalPinRequired, subscribeApprovalPin } from './ApprovalPin';
 import { parseConnectDiagnostic } from './ConnectDiagnostic';
 import { isLanguage, type Language } from '../i18n/languages';
 import { applyLanguage, restoreLanguagePreference, savedLanguagePreference } from '../i18n/preference';
@@ -218,6 +219,7 @@ export type NativeToWebMessageType =
   | 'QR_CANCELLED' // User closed QR scanner without scanning
   | 'BIOMETRIC_SUCCESS'
   | 'APP_STATE'
+  | 'APP_UNLOCKED' // The lock cover lifted: the page restarts its approval window
   | 'APP_LOCKED' // Native authorization dropped: the page clears any injected Device Login PIN
   | 'CLIPBOARD_SUCCESS'
   | 'SHARE_SUCCESS'
@@ -376,6 +378,9 @@ class NativeBridge {
   // The app is away and the lock is held back by the delay. Messages from the
   // page are held or dropped exactly as in the locked state.
   private awayHold = false;
+  // APP_UNLOCKED went out for the current authorization, so the sync that
+  // follows does not send a second one.
+  private appUnlockedSent = false;
   private authorizedSyncDocumentGeneration = -1;
   private authorizedSyncPromise: Promise<void> | null = null;
   private pendingDAppDisconnects = new Map<string, PendingDAppDisconnect>();
@@ -462,8 +467,27 @@ class NativeBridge {
     return () => { this.authorizationInvalidatedListeners.delete(listener); };
   }
 
-  private notifyAuthorizationInvalidated(): void {
+  /**
+   * End a waiting QR scan that got no result and tell the page once, so its
+   * scanning state clears. Sent only to the document that asked for the scan,
+   * and also when the app is no longer authorized. The message carries no data.
+   * The scan is cleared first, so a late result or cancel from the scanner
+   * screen is refused and the page never hears a second message.
+   */
+  private cancelPendingQrScan(): void {
+    const request = this.pendingQrScan;
     this.pendingQrScan = null;
+    if (!request) return;
+    if (request.context.documentId === null || request.context.documentId !== this.activeDocumentId) return;
+    try {
+      this.sendToWeb({ type: 'QR_CANCELLED' });
+    } catch {
+      Logger.warn('NativeBridge', 'Could not tell the page that the QR scan ended');
+    }
+  }
+
+  private notifyAuthorizationInvalidated(): void {
+    this.cancelPendingQrScan();
     for (const listener of this.authorizationInvalidatedListeners) {
       try { listener(); } catch { Logger.warn('NativeBridge', 'Authorization listener failed'); }
     }
@@ -478,9 +502,45 @@ class NativeBridge {
     if (this.isWebAppReady && this.activeDocumentId) this.sendToWeb({ type: 'APP_LOCKED' });
   }
 
+  /**
+   * Drop the page's copy of the PIN at once, without locking. The page's
+   * APP_LOCKED handler clears the injected PIN and does nothing else, which is
+   * what turning on "ask for my PIN at every approval" needs.
+   */
+  dropPagePin(): void {
+    this.sendAppLocked();
+  }
+
+  /**
+   * Tell the authenticated wallet document that the lock cover lifted, so it
+   * restarts its approval window. No payload. Never sent while locked, while
+   * away under the lock delay, or during a wallet clear.
+   */
+  sendAppUnlocked(): boolean {
+    if (
+      !this.nativeAuthorized ||
+      this.awayHold ||
+      this.walletClearInProgress ||
+      !this.isWebAppReady ||
+      !this.activeDocumentId
+    ) {
+      return false;
+    }
+    return this.sendToWeb({ type: 'APP_UNLOCKED' }) ?? false;
+  }
+
+  /** Once per authorization: at the unlock itself, or when the page becomes ready later. */
+  private sendAppUnlockedOnce(): void {
+    if (this.appUnlockedSent) return;
+    // The flag is set only when the message really went out, so a drop (the app
+    // is away, a wallet clear) is tried again at the next opportunity.
+    if (this.sendAppUnlocked()) this.appUnlockedSent = true;
+  }
+
   invalidateAuthorization(options: { preservePendingDAppIntent?: boolean } = {}): void {
     GracePin.clear();
     this.awayHold = false;
+    this.appUnlockedSent = false;
     this.sendAppLocked();
     this.nativeAuthorized = false;
     this.authorizationGeneration += 1;
@@ -498,7 +558,7 @@ class NativeBridge {
    */
   abandonOnLeave(): void {
     this.cancelPendingPinVerification('The app was left');
-    this.pendingQrScan = null;
+    this.cancelPendingQrScan();
     this.awayHold = true;
   }
 
@@ -509,6 +569,9 @@ class NativeBridge {
   releaseAwayHold(): void {
     if (!this.awayHold) return;
     this.awayHold = false;
+    // The page hears that the cover lifted before anything held is flushed to
+    // it, the same order as on a normal unlock.
+    if (this.sendAppUnlocked()) this.appUnlockedSent = true;
     if (this.nativeAuthorized && this.isWebAppReady) {
       this.flushPendingDAppIntent();
       this.flushHeldDAppEvents();
@@ -546,7 +609,12 @@ class NativeBridge {
       Diagnostics.event('NativeBridge', 'wallet unlocked');
     }
     this.nativeAuthorized = authorized && !this.walletClearInProgress;
-    if (!this.nativeAuthorized) this.authorizedSyncDocumentGeneration = -1;
+    if (!this.nativeAuthorized) {
+      this.authorizedSyncDocumentGeneration = -1;
+      this.appUnlockedSent = false;
+    }
+    // The cover lifts on this call: tell a ready page now, before the sync's reads.
+    this.sendAppUnlockedOnce();
     if (this.nativeAuthorized && this.isWebAppReady) {
       this.synchronizeAuthorizedDocument().catch((error: unknown) => {
         Logger.error('NativeBridge', 'Authorized document sync failed:', error);
@@ -630,6 +698,9 @@ class NativeBridge {
         if (this.isSecurityContextCurrent(context)) {
           this.flushPendingDAppIntent();
           this.flushHeldDAppEvents();
+          // A page that became ready after the unlock: after the PIN its ready
+          // callback sent. A page that was ready already got it at the unlock.
+          this.sendAppUnlockedOnce();
         }
       }
     });
@@ -682,6 +753,7 @@ class NativeBridge {
     if (
       this.heldDAppEventsGeneration !== this.documentGeneration ||
       this.walletClearInProgress ||
+      this.awayHold ||
       !this.nativeAuthorized ||
       !this.activeDocumentId
     ) {
@@ -767,6 +839,7 @@ class NativeBridge {
     Diagnostics.event('NativeBridge', 'web document reset');
     GracePin.clear();
     this.awayHold = false;
+    this.appUnlockedSent = false;
     this.isWebAppReady = false;
     this.languageAwaitingEcho = null;
     this.lastThemeSent = null;
@@ -919,6 +992,7 @@ class NativeBridge {
       this.cancelPendingDAppIntent();
       return;
     }
+    if (this.awayHold) return;
     if (!this.nativeAuthorized || this.authorizedSyncDocumentGeneration !== this.documentGeneration || this.authorizedSyncPromise !== null) return;
     // Consume before forwarding so a synchronous callback cannot duplicate it.
     this.pendingDAppIntent = null;
@@ -2150,6 +2224,8 @@ class NativeBridge {
    * Send PIN to web after successful biometric authentication
    */
   private sendUnlockWithPin(pin: string): boolean {
+    // With "ask for my PIN at every approval" on, the page never gets the PIN.
+    if (isApprovalPinRequired()) return false;
     return this.sendToWeb({
       type: 'UNLOCK_WITH_PIN',
       payload: { pin },
@@ -2524,4 +2600,10 @@ class NativeBridge {
   }
 }
 
-export default new NativeBridge();
+const nativeBridge = new NativeBridge();
+// Turning the approval PIN switch on drops the page's copy at once.
+subscribeApprovalPin(() => {
+  if (isApprovalPinRequired()) nativeBridge.dropPagePin();
+});
+
+export default nativeBridge;
