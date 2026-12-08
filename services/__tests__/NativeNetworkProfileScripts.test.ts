@@ -60,13 +60,13 @@ function withTestnet(testnet: Record<string, unknown>): Record<string, unknown> 
   return { ...raw, profiles: { ...raw.profiles, testnet: { ...raw.profiles.testnet, ...testnet } } };
 }
 
-const MAINNET_PINS = { chainId: '0xabc123', genesisHash: `0x${'7e'.repeat(32)}` };
+const MAINNET_PINS = { chainId: '0xabc123', genesisHash: `0x${'7e'.repeat(64)}` };
 const TABLE_VARIANTS: readonly [string, Record<string, unknown>][] = [
   ['the committed table', committedTable()],
   ['a pinned mainnet', withMainnet(MAINNET_PINS)],
   ['a chain-ID-only mainnet', withMainnet({ chainId: MAINNET_PINS.chainId })],
-  ['a mainnet reusing the testnet chain ID', withMainnet({ ...MAINNET_PINS, chainId: '0x301825' })],
-  ['a mainnet with an upper-case genesis', withMainnet({ ...MAINNET_PINS, genesisHash: `0x${'AB'.repeat(32)}` })],
+  ['a mainnet reusing the testnet chain ID', withMainnet({ ...MAINNET_PINS, chainId: '0x301826' })],
+  ['a mainnet with an upper-case genesis', withMainnet({ ...MAINNET_PINS, genesisHash: `0x${'AB'.repeat(64)}` })],
 ];
 const SELECTORS = [undefined, '', 'testnet', ' MAINNET ', 'mainnet', 'mainet', 'v3-mainnet'];
 
@@ -140,8 +140,8 @@ describe('build scripts and the app read one network table', () => {
   it('keep no network literal of their own in the sync script', () => {
     const script = readFileSync(resolve(projectRoot, 'scripts/sync-embedded-web.sh'), 'utf8');
     expect(script).toContain('scripts/native-network-profile.js');
-    expect(script).not.toContain('0x301825');
-    expect(script).not.toContain('d15407991193e6c23b733dc6bf9c628deaff8f9b6e252aa0d60030952b3e3ea4');
+    expect(script).not.toContain('0x301826');
+    expect(script).not.toContain('f0866f8b77f56b0cc5e179300fd361a97e066df706f131a57dbb062f6f8a05ad3ccb7c4b3373565e75a8e5efff0d7d3fe06c6f3484058945d885e18b71089d10');
   });
 });
 
