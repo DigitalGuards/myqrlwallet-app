@@ -62,7 +62,7 @@ const SELECTOR = 'EXPO_PUBLIC_QRL_NETWORK_PROFILE';
 // The web wallet canonicalises its pins to these forms and compares the
 // advertised strings exactly, so the table must hold them the same way.
 const CHAIN_ID_PATTERN = /^0x[1-9a-f][0-9a-f]*$/;
-const GENESIS_HASH_PATTERN = /^0x[0-9a-f]{64}$/;
+const GENESIS_HASH_PATTERN = /^0x[0-9a-f]{128}$/;
 const BLOCKCHAIN_PATTERN = /^[A-Z][A-Z0-9_]*$/;
 // The v2 ids. SeedStorageService reads backups under them as legacy v2
 // backups, so no network in the table may use one.
@@ -146,7 +146,7 @@ function pinnedIdentity(
     return `The ${name} chain ID in ${TABLE_FILE} must be lower-case 0x hex without leading zeros.`;
   }
   if (!GENESIS_HASH_PATTERN.test(genesisHash)) {
-    return `The ${name} genesis hash in ${TABLE_FILE} must be a lower-case 0x 32-byte hash.`;
+    return `The ${name} genesis hash in ${TABLE_FILE} must be a lower-case 0x 64-byte hash.`;
   }
   if (
     name !== 'testnet' &&

@@ -47,7 +47,7 @@ function withMainnetPins(raw: Record<string, unknown>): Record<string, unknown> 
     ...raw,
     profiles: {
       ...raw.profiles,
-      mainnet: { ...raw.profiles.mainnet, chainId: '0xabc123', genesisHash: `0x${'7e'.repeat(32)}` },
+      mainnet: { ...raw.profiles.mainnet, chainId: '0xabc123', genesisHash: `0x${'7e'.repeat(64)}` },
     },
   };
 }
@@ -106,10 +106,10 @@ describe('bundled wallet network profile', () => {
 
   it('checks the testnet against the markers it always used and its capability profile', () => {
     expect(embeddedMarkersFor(TESTNET)).toEqual([
-      { name: 'chain id', literal: '0x301825' },
+      { name: 'chain id', literal: '0x301826' },
       {
         name: 'genesis hash',
-        literal: '0xd15407991193e6c23b733dc6bf9c628deaff8f9b6e252aa0d60030952b3e3ea4',
+        literal: '0xf0866f8b77f56b0cc5e179300fd361a97e066df706f131a57dbb062f6f8a05ad3ccb7c4b3373565e75a8e5efff0d7d3fe06c6f3484058945d885e18b71089d10',
       },
       { name: 'v3 storage prefix', literal: 'qrlwallet:v3:' },
       { name: 'network profile', literal: 'v3-private' },

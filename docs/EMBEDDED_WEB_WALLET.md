@@ -200,7 +200,7 @@ one at build time:
 
 | Selector | Capability `networkProfile` | Seed blockchain | Chain id and genesis hash |
 |---|---|---|---|
-| `testnet` (also when unset) | `v3-private` | `TEST_NET_V3` | `0x301825`, `0xd154...3ea4` |
+| `testnet` (also when unset) | `v3-private` | `TEST_NET_V3` | `0x301826`, `0xf086...9d10` |
 | `mainnet` | `v3-mainnet` | `MAIN_NET_V3` | unset until the network launches |
 
 Every EAS profile sets the selector to `testnet` explicitly. The testnet entry
