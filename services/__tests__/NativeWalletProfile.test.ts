@@ -31,8 +31,8 @@ describe('native Testnet v3 compatibility contract', () => {
       bridgeVersion: 1,
       addressScheme: 'qip55-64',
       networkProfile: 'v3-private',
-      chainId: '0x301825',
-      genesisHash: '0xd15407991193e6c23b733dc6bf9c628deaff8f9b6e252aa0d60030952b3e3ea4',
+      chainId: '0x301826',
+      genesisHash: '0xf0866f8b77f56b0cc5e179300fd361a97e066df706f131a57dbb062f6f8a05ad3ccb7c4b3373565e75a8e5efff0d7d3fe06c6f3484058945d885e18b71089d10',
     });
     expect(NATIVE_WALLET_BLOCKCHAIN).toBe('TEST_NET_V3');
   });
@@ -158,11 +158,11 @@ describe('native Testnet v3 compatibility contract', () => {
   });
 });
 
-const TESTNET_CHAIN_ID = '0x301825';
-const TESTNET_GENESIS = '0xd15407991193e6c23b733dc6bf9c628deaff8f9b6e252aa0d60030952b3e3ea4';
+const TESTNET_CHAIN_ID = '0x301826';
+const TESTNET_GENESIS = '0xf0866f8b77f56b0cc5e179300fd361a97e066df706f131a57dbb062f6f8a05ad3ccb7c4b3373565e75a8e5efff0d7d3fe06c6f3484058945d885e18b71089d10';
 // Stand-ins for a future mainnet identity. Only ever used in variant tables.
 const MAINNET_CHAIN_ID = '0xabc123';
-const MAINNET_GENESIS = `0x${'7e'.repeat(32)}`;
+const MAINNET_GENESIS = `0x${'7e'.repeat(64)}`;
 
 /** The committed table file with the mainnet entry changed. */
 function tableWithMainnet(mainnet: Record<string, unknown>): Record<string, unknown> {
@@ -280,8 +280,8 @@ describe('native network profile table', () => {
     ['a zero-padded chain ID', { chainId: '0x0abc123', genesisHash: MAINNET_GENESIS }, 'lower-case 0x hex'],
     ['a decimal chain ID', { chainId: '11259171', genesisHash: MAINNET_GENESIS }, 'lower-case 0x hex'],
     ['chain ID zero', { chainId: '0x0', genesisHash: MAINNET_GENESIS }, 'lower-case 0x hex'],
-    ['a short genesis hash', { chainId: MAINNET_CHAIN_ID, genesisHash: '0x1234' }, '32-byte hash'],
-    ['an upper-case genesis hash', { chainId: MAINNET_CHAIN_ID, genesisHash: `0x${'AB'.repeat(32)}` }, '32-byte hash'],
+    ['a short genesis hash', { chainId: MAINNET_CHAIN_ID, genesisHash: '0x1234' }, '64-byte hash'],
+    ['an upper-case genesis hash', { chainId: MAINNET_CHAIN_ID, genesisHash: `0x${'AB'.repeat(64)}` }, '64-byte hash'],
   ])('refuses a mainnet entry with %s', (_label, mainnet, reason) => {
     const selection = selectNativeNetwork('mainnet', parseNativeNetworkTable(tableWithMainnet(mainnet)));
     expect(selection.ok).toBe(false);
@@ -296,7 +296,7 @@ describe('native network profile table', () => {
     }],
     ['a mainnet advertised as v3-private', tableWithMainnet({ networkProfile: 'v3-private' })],
     ['a mainnet sharing the testnet blockchain id', tableWithMainnet({ blockchain: 'TEST_NET_V3' })],
-    ['a numeric chain ID', tableWithMainnet({ chainId: 3151909 })],
+    ['a numeric chain ID', tableWithMainnet({ chainId: 3151910 })],
     ['an empty storage prefix', tableWithMainnet({ storagePrefix: '' })],
   ])('rejects a table with %s', (_label, raw) => {
     expect(() => parseNativeNetworkTable(raw)).toThrow(TypeError);
@@ -322,7 +322,7 @@ describe('native network profile table', () => {
     // The object every earlier release injected, plus the connectDiagnostics flag.
     expect(JSON.stringify(NATIVE_WEBVIEW_INJECTED_OBJECT)).toBe(
       '{"qrlWalletCapabilities":{"bridgeVersion":1,"addressScheme":"qip55-64",' +
-        '"networkProfile":"v3-private","chainId":"0x301825",' +
+        '"networkProfile":"v3-private","chainId":"0x301826",' +
         `"genesisHash":"${TESTNET_GENESIS}","platform":"${Platform.OS}","appLockedSignal":true,"connectDiagnostics":true}}`,
     );
   });

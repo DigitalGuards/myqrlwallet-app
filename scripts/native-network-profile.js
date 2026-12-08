@@ -35,7 +35,7 @@ const NAMES = ['testnet', 'mainnet'];
 const DEFAULT_NAME = 'testnet';
 const NETWORK_PROFILE_BY_NAME = { testnet: 'v3-private', mainnet: 'v3-mainnet' };
 const CHAIN_ID_PATTERN = /^0x[1-9a-f][0-9a-f]*$/;
-const GENESIS_HASH_PATTERN = /^0x[0-9a-f]{64}$/;
+const GENESIS_HASH_PATTERN = /^0x[0-9a-f]{128}$/;
 const BLOCKCHAIN_PATTERN = /^[A-Z][A-Z0-9_]*$/;
 // The v2 ids. Seed storage reads backups under them as legacy v2 backups.
 const LEGACY_BLOCKCHAINS = ['TEST_NET', 'MAIN_NET'];
@@ -106,7 +106,7 @@ function pinnedIdentity(network, table) {
     return `The ${name} chain ID in ${TABLE_FILE} must be lower-case 0x hex without leading zeros.`;
   }
   if (!GENESIS_HASH_PATTERN.test(genesisHash)) {
-    return `The ${name} genesis hash in ${TABLE_FILE} must be a lower-case 0x 32-byte hash.`;
+    return `The ${name} genesis hash in ${TABLE_FILE} must be a lower-case 0x 64-byte hash.`;
   }
   if (
     name !== 'testnet' &&
