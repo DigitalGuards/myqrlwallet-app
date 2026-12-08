@@ -203,10 +203,13 @@ one at build time:
 | `testnet` (also when unset) | `v3-private` | `TEST_NET_V3` | `0x301826`, `0xf086...9d10` |
 | `mainnet` | `v3-mainnet` | `MAIN_NET_V3` | unset until the network launches |
 
-Every EAS profile sets the selector to `testnet` explicitly. The testnet entry
-keeps the values every earlier release pinned, so its capability record and
-seed backup keys (`seed_backup_v3_TEST_NET_V3_<address>`) are unchanged, and
-the shipped testnet document carries all four markers.
+Every EAS profile sets the selector to `testnet` explicitly. Version 1.5.7
+moved the testnet entry to the 512-bit test network: its chain id and genesis
+hash changed (from `0x301825` and a 32-byte block 0), so the capability record
+the app injects changed with them. The blockchain id `TEST_NET_V3`, the storage
+prefix and the seed backup keys (`seed_backup_v3_TEST_NET_V3_<address>`) stay
+the same, so stored wallets carry over, and the shipped testnet document
+carries all four markers.
 
 The scripts read the selector from the process environment only. Set it in the
 shell or in the `eas.json` build profile. Expo CLI also bakes `EXPO_PUBLIC_*`
