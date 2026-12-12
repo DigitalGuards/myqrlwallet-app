@@ -29,7 +29,9 @@ const TESTNET = pinned(selectNativeNetwork('testnet', NATIVE_NETWORK_TABLE));
 const UNPINNED_MAINNET = selectNativeNetwork('mainnet', NATIVE_NETWORK_TABLE);
 
 // A mainnet as it will look once its identity is published. The values are
-// stand-ins and appear only in this variant table.
+// stand-ins and appear only in this variant table. The markers match as
+// substrings, so the stand-in genesis must not contain the testnet chain id
+// (0x7e7e since 1.5.9).
 function committedTable(): Record<string, unknown> {
   const raw: unknown = JSON.parse(
     readFileSync(resolve(projectRoot, 'services/NativeNetworkProfiles.json'), 'utf8'),
@@ -47,7 +49,7 @@ function withMainnetPins(raw: Record<string, unknown>): Record<string, unknown> 
     ...raw,
     profiles: {
       ...raw.profiles,
-      mainnet: { ...raw.profiles.mainnet, chainId: '0xabc123', genesisHash: `0x${'7e'.repeat(64)}` },
+      mainnet: { ...raw.profiles.mainnet, chainId: '0xabc123', genesisHash: `0x${'5a'.repeat(64)}` },
     },
   };
 }
@@ -71,6 +73,22 @@ const dualIdentityDocumentFor = (native: PinnedNativeNetwork) =>
      var n={chainId:"${native.chainId}",genesisHash:"${native.genesisHash}",networkProfile:"${native.networkProfile}"};
      var k="${native.storagePrefix}"+key;
    </script></head><body></body></html>`;
+
+// The test networks earlier releases were built for: the 512-bit network
+// (1.5.7 and 1.5.8) and the first v3 network (up to 1.5.6). Same profile and
+// storage prefix as RC1, other chain id and genesis hash.
+const EARLIER_TESTNETS: readonly (readonly [string, string, string])[] = [
+  [
+    'the 512-bit test network',
+    '0x301826',
+    '0xf0866f8b77f56b0cc5e179300fd361a97e066df706f131a57dbb062f6f8a05ad3ccb7c4b3373565e75a8e5efff0d7d3fe06c6f3484058945d885e18b71089d10',
+  ],
+  [
+    'the first v3 test network',
+    '0x301825',
+    '0xd15407991193e6c23b733dc6bf9c628deaff8f9b6e252aa0d60030952b3e3ea4',
+  ],
+];
 
 // A build made without VITE_WALLET_PROFILE=v3-private: the network constant is
 // null and every storage key keeps its bare name.
@@ -106,10 +124,10 @@ describe('bundled wallet network profile', () => {
 
   it('checks the testnet against the markers it always used and its capability profile', () => {
     expect(embeddedMarkersFor(TESTNET)).toEqual([
-      { name: 'chain id', literal: '0x301826' },
+      { name: 'chain id', literal: '0x7e7e' },
       {
         name: 'genesis hash',
-        literal: '0xf0866f8b77f56b0cc5e179300fd361a97e066df706f131a57dbb062f6f8a05ad3ccb7c4b3373565e75a8e5efff0d7d3fe06c6f3484058945d885e18b71089d10',
+        literal: '0x880e3f8219e3973925460db9301c8a7c5a749ba112bf53d2cf147753d9a95aab5b9daea6da1e87e9d55ec622db2e98bf71b6728e1b8a65585d7a59b93785b1e7',
       },
       { name: 'v3 storage prefix', literal: 'qrlwallet:v3:' },
       { name: 'network profile', literal: 'v3-private' },
@@ -122,6 +140,21 @@ describe('bundled wallet network profile', () => {
       const partial = documentFor(TESTNET).split(marker.literal).join('REMOVED');
       expect(detectEmbeddedWalletProfile(partial).missing).toEqual([marker.name]);
     }
+  });
+
+  it.each(EARLIER_TESTNETS)('refuses a document built for %s', (_label, chainId, genesisHash) => {
+    const verdict = detectEmbeddedWalletProfile(documentFor({ ...TESTNET, chainId, genesisHash }));
+    expect(verdict).toEqual({ profile: 'unknown', missing: ['chain id', 'genesis hash'] });
+    expect(embeddedProfileErrorMessage(verdict)).toContain('wrong network');
+  });
+
+  it('ships a document pinned to RC1 and to no earlier test network', () => {
+    const html = readFileSync(resolve(projectRoot, 'assets/web/index.html'), 'utf8');
+    expect(TESTNET.chainId).toBe('0x7e7e');
+    expect(html).toContain(TESTNET.genesisHash);
+    for (const [, , genesisHash] of EARLIER_TESTNETS) expect(html).not.toContain(genesisHash);
+    expect(html).toContain('https://qrlwallet.com/api/qrl-rpc/rc1');
+    expect(html).not.toContain('qrl-rpc/testnet512');
   });
 
   it('rejects an empty or missing document', () => {

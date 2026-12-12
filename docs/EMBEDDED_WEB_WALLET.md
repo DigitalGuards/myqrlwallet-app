@@ -200,7 +200,7 @@ one at build time:
 
 | Selector | Capability `networkProfile` | Seed blockchain | Chain id and genesis hash |
 |---|---|---|---|
-| `testnet` (also when unset) | `v3-private` | `TEST_NET_V3` | `0x301826`, `0xf086...9d10` |
+| `testnet` (also when unset) | `v3-private` | `TEST_NET_V3` | `0x7e7e`, `0x880e...b1e7` |
 | `mainnet` | `v3-mainnet` | `MAIN_NET_V3` | unset until the network launches |
 
 Every EAS profile sets the selector to `testnet` explicitly. Version 1.5.7
@@ -209,7 +209,13 @@ hash changed (from `0x301825` and a 32-byte block 0), so the capability record
 the app injects changed with them. The blockchain id `TEST_NET_V3`, the storage
 prefix and the seed backup keys (`seed_backup_v3_TEST_NET_V3_<address>`) stay
 the same, so stored wallets carry over, and the shipped testnet document
-carries all four markers.
+carries all four markers. Version 1.5.9 moved the testnet entry again, to the
+QRL Foundation's QRL v2.0 RC1 Testnet (chain `0x7e7e`, 32382, the wallet API
+route `/api/qrl-rpc/rc1`), the same way: chain id and genesis hash changed
+(from `0x301826` and the 512-bit network's block 0), and the blockchain id,
+storage prefix and seed backup keys stayed. A wallet document built for an
+earlier test network lacks the RC1 chain id and genesis hash, so the sync
+script, the verify script and the app's own load check all refuse it.
 
 The scripts read the selector from the process environment only. Set it in the
 shell or in the `eas.json` build profile. Expo CLI also bakes `EXPO_PUBLIC_*`
