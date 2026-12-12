@@ -199,7 +199,7 @@
     "pinChanged": "Tu PIN se ha cambiado correctamente.",
     "pinChangeDropped": "La app se bloqueó antes de ejecutar el cambio de PIN, por lo que tu PIN no cambió. Inicia el cambio de nuevo desde Ajustes.",
     "legacyTitle": "Copia de seguridad anterior conservada",
-    "legacyHint": "Este dispositivo contiene una copia de seguridad conservada con metadatos de direcciones antiguas. Los datos de tu billetera anterior no han cambiado. Mantén esta app instalada y no borres sus datos. Usa tu frase de recuperación o semilla original para importar una cuenta de la Red de prueba v3. Su dirección será diferente. La conversión automática de la copia cifrada anterior no está disponible. Contacta con soporte antes de eliminar la app si necesitas ayuda para recuperarla.",
+    "legacyHint": "Este dispositivo contiene una copia de seguridad conservada con metadatos de direcciones antiguas. Los datos de tu billetera anterior no han cambiado. Mantén esta app instalada y no borres sus datos. Usa tu frase de recuperación o semilla original para importar una cuenta de la Red de prueba RC1. Su dirección será diferente. La conversión automática de la copia cifrada anterior no está disponible. Contacta con soporte antes de eliminar la app si necesitas ayuda para recuperarla.",
     "webContent": "Contenido web de la billetera QRL"
   },
   "biometric": {
