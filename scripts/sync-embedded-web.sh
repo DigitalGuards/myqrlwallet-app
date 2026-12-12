@@ -112,6 +112,11 @@ reject_pattern '<link[^>]+href[[:space:]]*=[[:space:]]*"[^"]+\.(js|css)"' 'a js 
 reject_pattern '(src|href)[[:space:]]*=[[:space:]]*"/assets/' 'a /assets/ path'
 reject_pattern '"/assets/|'"'"'/assets/' 'a /assets/ path in script or style content'
 
+# Store-review hygiene: the phone app ships no network it cannot use. The
+# frontend's embedded build compiles the dormant mainnet entry out; this keeps
+# it out (Apple guideline 5.6 rejections of iOS 1.5.4).
+reject_pattern 'qrl-rpc/mainnet' 'the dormant mainnet RPC address'
+
 # Network profile. A document built for another network, or without the v3
 # profile at all, looks fine until the first privileged bridge call fails, so
 # it is refused here. The markers are the chain id, genesis hash, storage
