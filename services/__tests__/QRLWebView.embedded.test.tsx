@@ -29,8 +29,8 @@ const mockWebViewNode = {
 // Carries the markers a v3 frontend build bakes in, so the profile gate in
 // QRLWebView lets it through. EmbeddedWalletProfile.test.ts covers the gate.
 const V3_MARKERS =
-  '<script>var n={chainId:"0x301826",genesisHash:' +
-  '"0xf0866f8b77f56b0cc5e179300fd361a97e066df706f131a57dbb062f6f8a05ad3ccb7c4b3373565e75a8e5efff0d7d3fe06c6f3484058945d885e18b71089d10",networkProfile:"v3-private"};' +
+  '<script>var n={chainId:"0x7e7e",genesisHash:' +
+  '"0x880e3f8219e3973925460db9301c8a7c5a749ba112bf53d2cf147753d9a95aab5b9daea6da1e87e9d55ec622db2e98bf71b6728e1b8a65585d7a59b93785b1e7",networkProfile:"v3-private"};' +
   'var k="qrlwallet:v3:"+key;</script>';
 const EMBEDDED_HTML =
   `<!doctype html><html lang="en"><head><title>wallet</title>${V3_MARKERS}</head><body></body></html>`;

@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 
 import { embeddedMarkersFor } from '../EmbeddedWalletProfile';
 import {
@@ -60,12 +61,12 @@ function withTestnet(testnet: Record<string, unknown>): Record<string, unknown> 
   return { ...raw, profiles: { ...raw.profiles, testnet: { ...raw.profiles.testnet, ...testnet } } };
 }
 
-const MAINNET_PINS = { chainId: '0xabc123', genesisHash: `0x${'7e'.repeat(64)}` };
+const MAINNET_PINS = { chainId: '0xabc123', genesisHash: `0x${'5a'.repeat(64)}` };
 const TABLE_VARIANTS: readonly [string, Record<string, unknown>][] = [
   ['the committed table', committedTable()],
   ['a pinned mainnet', withMainnet(MAINNET_PINS)],
   ['a chain-ID-only mainnet', withMainnet({ chainId: MAINNET_PINS.chainId })],
-  ['a mainnet reusing the testnet chain ID', withMainnet({ ...MAINNET_PINS, chainId: '0x301826' })],
+  ['a mainnet reusing the testnet chain ID', withMainnet({ ...MAINNET_PINS, chainId: '0x7e7e' })],
   ['a mainnet with an upper-case genesis', withMainnet({ ...MAINNET_PINS, genesisHash: `0x${'AB'.repeat(64)}` })],
 ];
 const SELECTORS = [undefined, '', 'testnet', ' MAINNET ', 'mainnet', 'mainet', 'v3-mainnet'];
@@ -140,8 +141,8 @@ describe('build scripts and the app read one network table', () => {
   it('keep no network literal of their own in the sync script', () => {
     const script = readFileSync(resolve(projectRoot, 'scripts/sync-embedded-web.sh'), 'utf8');
     expect(script).toContain('scripts/native-network-profile.js');
-    expect(script).not.toContain('0x301826');
-    expect(script).not.toContain('f0866f8b77f56b0cc5e179300fd361a97e066df706f131a57dbb062f6f8a05ad3ccb7c4b3373565e75a8e5efff0d7d3fe06c6f3484058945d885e18b71089d10');
+    expect(script).not.toContain('0x7e7e');
+    expect(script).not.toContain('880e3f8219e3973925460db9301c8a7c5a749ba112bf53d2cf147753d9a95aab5b9daea6da1e87e9d55ec622db2e98bf71b6728e1b8a65585d7a59b93785b1e7');
   });
 });
 
@@ -196,6 +197,25 @@ describe('native-network-profile.js command line', () => {
     expect(result.status).toBe(1);
     expect(result.stdout).toBe('');
     expect(result.stderr).toContain(UNPINNED_MAINNET_ERROR);
+  });
+
+  it('refuses a document built for the 512-bit test network', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'qrl-512-doc-'));
+    const file = join(dir, 'index.html');
+    writeFileSync(
+      file,
+      '<!doctype html><html><head><script>var n={chainId:"0x301826",genesisHash:' +
+        '"0xf0866f8b77f56b0cc5e179300fd361a97e066df706f131a57dbb062f6f8a05ad3ccb7c4b3373565e75a8e5efff0d7d3fe06c6f3484058945d885e18b71089d10",' +
+        'networkProfile:"v3-private"};var k="qrlwallet:v3:"+key;</script></head><body></body></html>',
+    );
+    try {
+      const result = run(process.execPath, ['scripts/native-network-profile.js', 'check', file], 'testnet');
+      expect(result.status).toBe(1);
+      expect(result.stdout).toBe('');
+      expect(result.stderr).toContain('(missing: chain id, genesis hash)');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('refuses a document without the testnet markers', () => {

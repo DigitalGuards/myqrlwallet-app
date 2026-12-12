@@ -199,7 +199,7 @@
     "pinChanged": "Your PIN has been changed successfully.",
     "pinChangeDropped": "The app locked before your PIN change ran, so your PIN was not changed. Start the change again from Settings.",
     "legacyTitle": "Earlier Wallet Backup Preserved",
-    "legacyHint": "This device contains a preserved wallet backup with legacy address metadata. Your earlier wallet data has not been changed. Keep this app installed and do not clear its data. Use your original recovery phrase or seed to import a Testnet v3 account. Its address will be different. Automatic conversion of the earlier encrypted backup is not available. Contact support before removing the app if you need help recovering it.",
+    "legacyHint": "This device contains a preserved wallet backup with legacy address metadata. Your earlier wallet data has not been changed. Keep this app installed and do not clear its data. Use your original recovery phrase or seed to import an RC1 Testnet account. Its address will be different. Automatic conversion of the earlier encrypted backup is not available. Contact support before removing the app if you need help recovering it.",
     "webContent": "QRL Wallet web content"
   },
   "biometric": {
