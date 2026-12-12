@@ -1,9 +1,9 @@
 {
   "comment": "Reviewed pin for the wallet document shipped in assets/web/index.html. A build verifies the file against this before it is packaged, so changing the wallet requires changing this file in a reviewed commit.",
-  "frontendCommit": "7df43dfc650285842b2097d58bcb68e7fe9539af",
+  "frontendCommit": "595bad06517aaf8ce0dd423453e8af1612bb3d74",
   "frontendTag": "",
-  "frontendRef": "main at 7df43df, the merge of frontend pull request 488 (\"Testnet v3\" name, #487) on top of the web wallet release v3.3.0 (#484 move to the 512-bit test network, chain 3151910, #485 release). This is the code qrlwallet.com serves since 8 Dec 2026; the v3.3.0 tag waits for its GitHub release.",
+  "frontendRef": "main at 595bad0, the merge of frontend pull request 491 (release: app-embedded wallet without the dormant mainnet, #490) on top of 7df43df (\"Testnet v3\" name, #488, web wallet v3.3.0 on the 512-bit test network, chain 3151910). Built for the phone app 1.5.8 iOS resubmission.",
   "walletProfile": "v3-private",
-  "sha256": "45a2249b6484219f2c6905daa43bb8106899aea8b72f47a0f6b2cd52750eefd4",
-  "bytes": 4075377
+  "sha256": "e5ee528f755f42b9f356df5e6b49fcb25d521f1e2c7b64f77cbfce5fb36ca4be",
+  "bytes": 4073600
 }
