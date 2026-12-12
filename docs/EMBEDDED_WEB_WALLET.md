@@ -214,8 +214,10 @@ QRL Foundation's QRL v2.0 RC1 Testnet (chain `0x7e7e`, 32382, the wallet API
 route `/api/qrl-rpc/rc1`), the same way: chain id and genesis hash changed
 (from `0x301826` and the 512-bit network's block 0), and the blockchain id,
 storage prefix and seed backup keys stayed. A wallet document built for an
-earlier test network lacks the RC1 chain id and genesis hash, so the sync
-script, the verify script and the app's own load check all refuse it.
+earlier test network lacks the RC1 genesis hash, so the sync script, the
+verify script and the app's own load check all refuse it. (Frontend builds
+from #492 on name the RC1 chain id in their network-name code whatever chain
+they are pinned to, so the genesis hash is the marker that tells them apart.)
 
 The scripts read the selector from the process environment only. Set it in the
 shell or in the `eas.json` build profile. Expo CLI also bakes `EXPO_PUBLIC_*`

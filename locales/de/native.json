@@ -199,7 +199,7 @@
     "pinChanged": "Die PIN wurde erfolgreich geändert.",
     "pinChangeDropped": "Die App wurde vor der PIN-Änderung gesperrt. Die PIN wurde daher nicht geändert. Die Änderung erneut in den Einstellungen starten.",
     "legacyTitle": "Früheres Wallet-Backup aufbewahrt",
-    "legacyHint": "Dieses Gerät enthält ein aufbewahrtes Wallet-Backup mit alten Adressmetadaten. Die früheren Wallet-Daten wurden nicht geändert. Diese App installiert lassen und ihre Daten nicht löschen. Mit der ursprünglichen Wiederherstellungsphrase oder dem Seed ein Konto im Testnetz v3 importieren. Seine Adresse wird anders sein. Eine automatische Konvertierung des früheren verschlüsselten Backups ist nicht verfügbar. Falls Hilfe bei der Wiederherstellung benötigt wird, vor dem Entfernen der App den Support kontaktieren.",
+    "legacyHint": "Dieses Gerät enthält ein aufbewahrtes Wallet-Backup mit alten Adressmetadaten. Die früheren Wallet-Daten wurden nicht geändert. Diese App installiert lassen und ihre Daten nicht löschen. Mit der ursprünglichen Wiederherstellungsphrase oder dem Seed ein Konto im RC1-Testnetz importieren. Seine Adresse wird anders sein. Eine automatische Konvertierung des früheren verschlüsselten Backups ist nicht verfügbar. Falls Hilfe bei der Wiederherstellung benötigt wird, vor dem Entfernen der App den Support kontaktieren.",
     "webContent": "Webinhalt der QRL Wallet"
   },
   "biometric": {
