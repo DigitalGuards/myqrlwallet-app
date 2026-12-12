@@ -66,7 +66,11 @@ import QuantumLoadingScreen from './QuantumLoadingScreen';
 // __DEV__ is true when running in Expo Go / dev builds, false in production
 // For Android emulator: 10.0.2.2 maps to host localhost
 // For physical device: set EXPO_PUBLIC_DEV_URL to your computer's LAN IP (e.g., http://192.168.1.x:5173)
-const DEV_URL = envString(process.env.EXPO_PUBLIC_DEV_URL) || 'http://10.0.2.2:5173';
+// Release builds carry no dev server address at all: __DEV__ is a build
+// constant, so the minifier drops this value and the dev host list below.
+const DEV_URL = __DEV__
+  ? envString(process.env.EXPO_PUBLIC_DEV_URL) || 'http://10.0.2.2:5173'
+  : '';
 
 // Where the wallet document comes from. See services/WebSource.ts.
 const CONFIGURED_WEB_SOURCE_RESOLUTION = resolveWebSource({
@@ -84,7 +88,7 @@ const getDevHostname = (): string => {
   try {
     return new URL(DEV_URL).hostname;
   } catch {
-    return '10.0.2.2';
+    return '';
   }
 };
 
@@ -242,7 +246,7 @@ const QRLWebView = forwardRef<QRLWebViewRef, QRLWebViewProps>(({
   const minTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Allowed domains for security
-  const ALLOWED_DOMAINS = mode === 'dev'
+  const ALLOWED_DOMAINS = __DEV__ && mode === 'dev'
     ? ['10.0.2.2', 'localhost', '127.0.0.1', getDevHostname()]
     : ['qrlwallet.com'];
 
