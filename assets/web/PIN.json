@@ -1,9 +1,9 @@
 {
   "comment": "Reviewed pin for the wallet document shipped in assets/web/index.html. A build verifies the file against this before it is packaged, so changing the wallet requires changing this file in a reviewed commit.",
-  "frontendCommit": "dad037889e11e217328ec7209da99d8610fd5ce2",
+  "frontendCommit": "8e0f3e254001b7e0afa2891761567dcc451eec6e",
   "frontendTag": "",
-  "frontendRef": "release/app-rc1-embedded at dad0378, the head of frontend pull request 496 (to be merged into main with a merge commit, so the commit stays reachable): main b49df07 (#493: the RC1 name and the rc1 history route, #492) plus the embedded profile pinned to the QRL v2.0 RC1 Testnet, chain 32382, /api/qrl-rpc/rc1, and its smoke fixture. Built for the phone app 1.5.9.",
+  "frontendRef": "main at 8e0f3e2, the merge commit of frontend pull request 501 (release/address-action-bar): RC1 embedded wallet (#496) plus the split recessed active account address action bar (#498, #500) and immediate full address in ReceivePopup (#495).",
   "walletProfile": "v3-private",
-  "sha256": "c7b216778520b19f122d86afe20b2f6fe9233b30ad0eb2ebf6d23bbdc06ddce7",
-  "bytes": 4074077
+  "sha256": "8c188e522fb7ff9b62dc731a6c58848981168387c2912994e985808fc07f849b",
+  "bytes": 4076061
 }
