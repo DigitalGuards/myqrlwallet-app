@@ -1,9 +1,9 @@
 {
   "comment": "Reviewed pin for the wallet document shipped in assets/web/index.html. A build verifies the file against this before it is packaged, so changing the wallet requires changing this file in a reviewed commit.",
-  "frontendCommit": "8e0f3e254001b7e0afa2891761567dcc451eec6e",
+  "frontendCommit": "5125a7fc7594edb0a7981553d6eddc7ae09e9b40",
   "frontendTag": "",
-  "frontendRef": "main at 8e0f3e2, the merge commit of frontend pull request 501 (release/address-action-bar): RC1 embedded wallet (#496) plus the split recessed active account address action bar (#498, #500) and immediate full address in ReceivePopup (#495).",
+  "frontendRef": "release/app-phone-header at 5125a7f, the head of frontend pull request 509: frontend main at 7e6f320 (vite 8.3.8, #508) plus the narrow-phone home header fix (#505, picked as 00f0aac): the header stays on one row and the active address on one line on phones down to 320 px.",
   "walletProfile": "v3-private",
-  "sha256": "8c188e522fb7ff9b62dc731a6c58848981168387c2912994e985808fc07f849b",
-  "bytes": 4076061
+  "sha256": "99df71593eb2ac774ef47342ff0fe337a3b50bd5039a46c38e1efb9b652ced17",
+  "bytes": 4076500
 }
