@@ -1,9 +1,9 @@
 {
-  "frontendCommit": "8e0f3e254001b7e0afa2891761567dcc451eec6e",
-  "frontendCommitShort": "8e0f3e254001",
+  "frontendCommit": "5125a7fc7594edb0a7981553d6eddc7ae09e9b40",
+  "frontendCommitShort": "5125a7fc7594",
   "frontendDirty": false,
   "walletProfile": "v3-private",
-  "builtAt": "2026-12-13T09:19:09.133Z",
-  "sha256": "8c188e522fb7ff9b62dc731a6c58848981168387c2912994e985808fc07f849b",
-  "bytes": 4076061
+  "builtAt": "2026-12-17T09:08:24.361Z",
+  "sha256": "99df71593eb2ac774ef47342ff0fe337a3b50bd5039a46c38e1efb9b652ced17",
+  "bytes": 4076500
 }
