@@ -294,3 +294,34 @@ index f83033b..d3ab8c1 100644
              if (source.hasKey("uri")) {
                  val url = source.getString("uri")
                  val previousUrl = view.url
+diff --git a/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewModuleImpl.java b/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewModuleImpl.java
+index 951749c..540d352 100644
+--- a/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewModuleImpl.java
++++ b/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewModuleImpl.java
+@@ -267,21 +267,12 @@ public class RNCWebViewModuleImpl implements ActivityEventListener {
+         Activity activity = mContext.getCurrentActivity();
+ 
+         ArrayList<Parcelable> extraIntents = new ArrayList<>();
++        // MyQRLWallet patch: the file chooser offers no camera. Upstream adds a
++        // photo and a video entry as soon as the app holds CAMERA, which it
++        // does for scanning a QR code. A picture taken from there would lie
++        // only in the app's own folder: somebody could seal it on the Proof
++        // page and never find the file again that the seal belongs to.
+         Intent photoIntent = null;
+-        if (!needsCameraPermission()) {
+-            if (acceptsImages(acceptTypes)) {
+-                photoIntent = getPhotoIntent();
+-                if (photoIntent != null) {
+-                    extraIntents.add(photoIntent);
+-                }
+-            }
+-            if (acceptsVideo(acceptTypes)) {
+-                Intent videoIntent = getVideoIntent();
+-                if (videoIntent != null) {
+-                    extraIntents.add(videoIntent);
+-                }
+-            }
+-        }
+ 
+         Intent chooserIntent = new Intent(Intent.ACTION_CHOOSER);
+         if (isCaptureEnabled) {

@@ -15,6 +15,7 @@ describe('wallet universal link to embedded route', () => {
       ['https://qrlwallet.com/transfer/', '#/transfer'],
       ['https://qrlwallet.com/tx-history', '#/tx-history'],
       ['https://qrlwallet.com/tools', '#/tools'],
+      ['https://qrlwallet.com/proof', '#/proof'],
       ['https://qrlwallet.com/dapp-sessions', '#/dapp-sessions'],
       ['https://qrlwallet.com/address-book', '#/address-book'],
       ['https://qrlwallet.com:443/settings', '#/settings'],

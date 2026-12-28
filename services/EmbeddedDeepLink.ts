@@ -34,6 +34,7 @@ const WALLET_ROUTES: readonly string[] = [
   '/qr-view',
   '/transfer',
   '/tools',
+  '/proof',
   '/settings',
   '/terms',
   '/privacy',
