@@ -149,6 +149,7 @@ myqrlwallet-app/
 | `WALLET_CLEARED` | - | Confirm wallet data cleared |
 | `PIN_VERIFIED` | `{ success, error? }` | PIN verification result |
 | `OPEN_NATIVE_SETTINGS` | - | Open native settings tab |
+| `OPEN_NATIVE_DAPPS` | - | Open the native list of connected dApps. Sent only when the app advertises `dappsScreen`; dropped while the wallet is locked |
 | `LOG` | `{ message }` | Debug logging |
 
 ### Native → Web Messages

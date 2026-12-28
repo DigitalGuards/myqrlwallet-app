@@ -178,6 +178,7 @@ export type WebToNativeMessageType =
   | 'CONTACTS_UPDATED' // Web address book changed, native should back it up
   // Navigation messages
   | 'OPEN_NATIVE_SETTINGS' // Request native app to open its settings screen
+  | 'OPEN_NATIVE_DAPPS' // Request native app to open its list of connected dApps
   // DApp Connect messages
   | 'DAPP_SHOW_WEBVIEW' // Request native to show/focus WebView tab (for approval)
   | 'DAPP_CONNECTED' // Notify native that a dApp connected
@@ -285,6 +286,11 @@ type WebAppReadyCallback = () => Promise<void>;
 type OpenNativeSettingsCallback = () => void;
 
 /**
+ * Callback for when the native list of connected dApps should be opened
+ */
+type OpenNativeDAppsCallback = () => void;
+
+/**
  * Callback for when web app confirms wallet data cleared
  */
 type WalletClearedCallback = () => void;
@@ -357,6 +363,7 @@ class NativeBridge {
   private forcedThemeWarned = false;
   readonly unsubscribeTheme = subscribeTheme(() => this.sendTheme());
   private openNativeSettingsCallback: OpenNativeSettingsCallback | null = null;
+  private openNativeDAppsCallback: OpenNativeDAppsCallback | null = null;
   private walletClearedCallback: WalletClearedCallback | null = null;
   private walletClearStartedCallback: WalletClearStartedCallback | null = null;
   private pendingPinVerification: PendingPinVerification | null = null;
@@ -893,6 +900,13 @@ class NativeBridge {
    */
   onOpenNativeSettings(callback: OpenNativeSettingsCallback) {
     this.openNativeSettingsCallback = callback;
+  }
+
+  /**
+   * Register callback for when the native dApps list should be opened
+   */
+  onOpenNativeDApps(callback: OpenNativeDAppsCallback) {
+    this.openNativeDAppsCallback = callback;
   }
 
   /**
@@ -1673,6 +1687,13 @@ class NativeBridge {
         Logger.debug('NativeBridge', 'Opening native settings');
         if (this.openNativeSettingsCallback) {
           this.openNativeSettingsCallback();
+        }
+        break;
+
+      case 'OPEN_NATIVE_DAPPS':
+        Logger.debug('NativeBridge', 'Opening native dApps list');
+        if (this.openNativeDAppsCallback) {
+          this.openNativeDAppsCallback();
         }
         break;
 

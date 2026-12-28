@@ -229,6 +229,9 @@ export const NATIVE_WEBVIEW_INJECTED_OBJECT = Object.freeze({
     // The page may send CONNECT_DIAGNOSTIC reports (a fixed vocabulary the app
     // records in its diagnostics). The page sends nothing without this flag.
     connectDiagnostics: true,
+    // The app has its own list of connected dApps and opens it on
+    // OPEN_NATIVE_DAPPS. Without this flag the page shows its own list.
+    dappsScreen: true,
   }),
 });
 

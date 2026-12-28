@@ -89,6 +89,7 @@ jest.mock('../NativeBridge', () => {
     onBiometricUnlockRequest: jest.fn(),
     onSeedStored: jest.fn(),
     onOpenNativeSettings: jest.fn(),
+    onOpenNativeDApps: jest.fn(),
     onQRScanRequest: jest.fn(),
     onAuthorizationInvalidated: jest.fn(() => jest.fn()),
     onDAppShowWebView: jest.fn(),
