@@ -295,10 +295,10 @@ index f83033b..d3ab8c1 100644
                  val url = source.getString("uri")
                  val previousUrl = view.url
 diff --git a/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewModuleImpl.java b/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewModuleImpl.java
-index 951749c..3fcb40d 100644
+index 951749c..9ccde50 100644
 --- a/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewModuleImpl.java
 +++ b/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewModuleImpl.java
-@@ -266,32 +266,14 @@ public class RNCWebViewModuleImpl implements ActivityEventListener {
+@@ -266,32 +266,18 @@ public class RNCWebViewModuleImpl implements ActivityEventListener {
          mFilePathCallback = callback;
          Activity activity = mContext.getCurrentActivity();
  
@@ -317,14 +317,17 @@ index 951749c..3fcb40d 100644
 -                    extraIntents.add(videoIntent);
 -                }
 -            }
--        }
++        // MyQRLWallet patch: the file chooser offers existing files only, also for
++        // an input that asks for a capture. Upstream adds a photo and a video
++        // entry as soon as the app holds CAMERA, which it does for scanning a QR
++        // code, and GET_CONTENT lets other apps create the data on the spot. Such
++        // a file lies only in an app's own folder: somebody could seal it on the
++        // Proof page and never find the file again that the seal belongs to.
++        Intent fileIntent = getFileChooserIntent(acceptTypes, allowMultiple);
++        if (acceptsImages(acceptTypes) || acceptsVideo(acceptTypes)) {
++            fileIntent.setAction(Intent.ACTION_OPEN_DOCUMENT);
+         }
 -
-+        // MyQRLWallet patch: the file chooser offers files only, also for an input
-+        // that asks for a capture. Upstream adds a photo and a video entry as
-+        // soon as the app holds CAMERA, which it does for scanning a QR code. A
-+        // picture taken from there would lie only in the app's own folder:
-+        // somebody could seal it on the Proof page and never find the file again
-+        // that the seal belongs to.
          Intent chooserIntent = new Intent(Intent.ACTION_CHOOSER);
 -        if (isCaptureEnabled) {
 -            chooserIntent = photoIntent;
@@ -334,7 +337,7 @@ index 951749c..3fcb40d 100644
 -            chooserIntent.putExtra(Intent.EXTRA_INTENT, fileSelectionIntent);
 -            chooserIntent.putExtra(Intent.EXTRA_INITIAL_INTENTS, extraIntents.toArray(new Parcelable[]{}));
 -        }
-+        chooserIntent.putExtra(Intent.EXTRA_INTENT, getFileChooserIntent(acceptTypes, allowMultiple));
++        chooserIntent.putExtra(Intent.EXTRA_INTENT, fileIntent);
  
          if (chooserIntent != null) {
              if (chooserIntent.resolveActivity(activity.getPackageManager()) != null) {

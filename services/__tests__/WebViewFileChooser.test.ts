@@ -24,6 +24,13 @@ describe("Android's file chooser for the wallet document", () => {
     expect(chooser).not.toMatch(/getPhotoIntent|getVideoIntent|EXTRA_INITIAL_INTENTS/);
   });
 
+  it('offers only documents that exist already wherever upstream would have offered the camera', () => {
+    // GET_CONTENT also lists apps that take a picture or record a sound on the spot.
+    expect(fileChooser()).toMatch(
+      /if \(acceptsImages\(acceptTypes\) \|\| acceptsVideo\(acceptTypes\)\) \{\s+fileIntent\.setAction\(Intent\.ACTION_OPEN_DOCUMENT\);\s+\}/,
+    );
+  });
+
   it('opens files for an input that asks for a capture too, so the page always gets an answer', () => {
     expect(fileChooser()).not.toMatch(/if \(isCaptureEnabled/);
   });
