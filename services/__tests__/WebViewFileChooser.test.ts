@@ -21,6 +21,10 @@ describe("Android's file chooser for the wallet document", () => {
     const chooser = fileChooser();
     expect(chooser).toContain('getFileChooserIntent(acceptTypes, allowMultiple)');
     expect(chooser).toContain('MyQRLWallet patch');
-    expect(chooser).not.toMatch(/getPhotoIntent|getVideoIntent|extraIntents\.add/);
+    expect(chooser).not.toMatch(/getPhotoIntent|getVideoIntent|EXTRA_INITIAL_INTENTS/);
+  });
+
+  it('opens files for an input that asks for a capture too, so the page always gets an answer', () => {
+    expect(fileChooser()).not.toMatch(/if \(isCaptureEnabled/);
   });
 });
