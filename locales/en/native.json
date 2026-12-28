@@ -21,7 +21,7 @@
   "navigation": {
     "wallet": "QRL Wallet",
     "settings": "Settings",
-    "connections": "DApp Connections",
+    "connections": "dApps",
     "oops": "Oops!",
     "missing": "This screen doesn't exist.",
     "home": "Go to home screen!"
@@ -32,7 +32,6 @@
     "notificationsHint": "Transaction alerts and app updates",
     "language": "Language",
     "languageHint": "Choose the language used by the wallet",
-    "display": "Display",
     "theme": "Theme",
     "themeHint": "Choose how the wallet looks",
     "themeDark": "Dark",
@@ -74,17 +73,11 @@
     "approvalPinOffDone": "After your next unlock the app gives your PIN to the wallet again.",
     "changePin": "Change PIN",
     "changePinHint": "Update the PIN that encrypts your seed",
-    "connections": "Connections",
-    "addressBook": "Address Book",
-    "addressBookHint": "Saved recipients for quick transfers",
-    "dapps": "Connected dApps",
-    "dappsHint": "Manage connections and view history",
     "data": "Data",
     "resetSession": "Reset Session Data",
     "resetSessionHint": "Clears the session data this app keeps. Your wallet is not affected.",
     "diagnostics": "Copy Diagnostics",
     "diagnosticsHint": "Copy recent app events to share with support. Contains no PIN, seed or keys.",
-    "wallet": "Wallet",
     "removeAll": "Remove All Wallets",
     "removeAllHint": "Permanently delete all wallets from this device",
     "version": "Version {{version}}",
@@ -151,7 +144,7 @@
     "close": "Close scanner"
   },
   "dapps": {
-    "title": "dApp Connections",
+    "title": "dApps",
     "empty": "No dApp Connections",
     "pairHint": "Scan a QR code from a dApp to pair your wallet.",
     "active": "Active",

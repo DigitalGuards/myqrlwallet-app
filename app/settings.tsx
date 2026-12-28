@@ -44,7 +44,6 @@ import {
 import { waitForForegroundAuthorization } from '../services/ForegroundAuthorization';
 import { ChangePinOverlay } from '../components/ChangePinOverlay';
 import { PinEntryModal } from '../components/PinEntryModal';
-import DAppConnectionStore from '../services/DAppConnectionStore';
 import Logger from '../services/Logger';
 import Diagnostics from '../services/Diagnostics';
 import { authorizeWalletRemoval } from '../services/WalletRemoval';
@@ -198,7 +197,6 @@ export default function SettingsScreen() {
   const [changePinAction, setChangePinAction] = useState<SettingsSecurityAction | null>(null);
   const [deviceLoginAction, setDeviceLoginAction] = useState<SettingsSecurityAction | null>(null);
   const [approvalPinOffAction, setApprovalPinOffAction] = useState<SettingsSecurityAction | null>(null);
-  const [dappConnectionCount, setDappConnectionCount] = useState(0);
   const [languageListOpen, setLanguageListOpen] = useState(false);
   const [lockListOpen, setLockListOpen] = useState(false);
   const lockChoice = useSyncExternalStore(subscribeLockDelay, getLockDelayChoice);
@@ -298,9 +296,6 @@ export default function SettingsScreen() {
 
     const deviceLoginReady = await BiometricService.isDeviceLoginReady();
     setDeviceLoginEnabled(deviceLoginReady);
-
-    const count = await DAppConnectionStore.activeCount();
-    setDappConnectionCount(count);
   }, []);
 
   useFocusEffect(
@@ -680,21 +675,6 @@ export default function SettingsScreen() {
         {/* General */}
         <Section title={t('settings.general')}>
           <Row
-            icon="notifications"
-            tint={C.red}
-            title={t('settings.notifications')}
-            subtitle={t('settings.notificationsHint')}
-            right={
-              <Switch
-                value={preferences.notificationsEnabled ?? true}
-                onValueChange={(value) => updatePreference('notificationsEnabled', value)}
-                trackColor={switchTrack}
-                thumbColor={switchThumb(preferences.notificationsEnabled ?? true)}
-                ios_backgroundColor={C.divider}
-              />
-            }
-          />
-          <Row
             icon="language"
             tint={C.blue}
             title={t('settings.language')}
@@ -734,10 +714,6 @@ export default function SettingsScreen() {
               ))}
             </View>
           ) : null}
-        </Section>
-
-        {/* Display */}
-        <Section title={t('settings.display')}>
           <Row
             icon="contrast"
             tint={C.purple}
@@ -804,6 +780,21 @@ export default function SettingsScreen() {
                 onValueChange={(value) => handleDisplayToggle('showNftsCard', value)}
                 trackColor={switchTrack}
                 thumbColor={switchThumb(preferences.showNftsCard ?? true)}
+                ios_backgroundColor={C.divider}
+              />
+            }
+          />
+          <Row
+            icon="notifications"
+            tint={C.red}
+            title={t('settings.notifications')}
+            subtitle={t('settings.notificationsHint')}
+            right={
+              <Switch
+                value={preferences.notificationsEnabled ?? true}
+                onValueChange={(value) => updatePreference('notificationsEnabled', value)}
+                trackColor={switchTrack}
+                thumbColor={switchThumb(preferences.notificationsEnabled ?? true)}
                 ios_backgroundColor={C.divider}
               />
             }
@@ -939,41 +930,6 @@ export default function SettingsScreen() {
           )}
         </Section>
 
-        {/* Connections */}
-        <Section title={t('settings.connections')}>
-          <Row
-            icon="book"
-            tint={C.brandBlue}
-            iconColor={C.brandBlueForeground}
-            title={t('settings.addressBook')}
-            subtitle={t('settings.addressBookHint')}
-            onPress={() => {
-              // The address book lives in the web wallet; queue the
-              // navigation and return to the WebView tab (the queued
-              // message processes once the WebView is foregrounded).
-              NativeBridge.sendNavigate('/address-book');
-              router.back();
-            }}
-          />
-          <Row
-            icon="apps"
-            tint={C.teal}
-            title={t('settings.dapps')}
-            subtitle={t('settings.dappsHint')}
-            onPress={() => router.push('/dapp-connections')}
-            right={
-              <View style={styles.rowRightInline}>
-                {dappConnectionCount > 0 && (
-                  <View style={styles.badge}>
-                    <Text style={styles.badgeText}>{dappConnectionCount}</Text>
-                  </View>
-                )}
-                <Ionicons name="chevron-forward" size={18} color={C.chevron} />
-              </View>
-            }
-          />
-        </Section>
-
         {/* Data */}
         <Section title={t('settings.data')}>
           <Row
@@ -983,20 +939,10 @@ export default function SettingsScreen() {
             subtitle={t('settings.resetSessionHint')}
             onPress={clearSessionData}
           />
-          <Row
-            icon="document-text"
-            tint={C.gray}
-            title={t('settings.diagnostics')}
-            subtitle={t('settings.diagnosticsHint')}
-            onPress={copyDiagnostics}
-          />
-        </Section>
-
-        {/* Wallet danger zone. Shown even when native storage holds no wallet:
-            the wallet page can still hold wallets whose device credential is
-            gone (an older install, a restore without the keychain), and its
-            recovery steps send the user here. */}
-        <Section title={t('settings.wallet')}>
+          {/* Remove All Wallets is shown even when native storage holds no wallet:
+              the wallet page can still hold wallets whose device credential is
+              gone (an older install, a restore without the keychain), and its
+              recovery steps send the user here. */}
           <Row
             icon="trash"
             tint={C.red}
@@ -1042,6 +988,13 @@ export default function SettingsScreen() {
             tint={C.github}
             title="GitHub"
             onPress={() => openLink('https://github.com/theqrl')}
+          />
+          <Row
+            icon="document-text"
+            tint={C.gray}
+            title={t('settings.diagnostics')}
+            subtitle={t('settings.diagnosticsHint')}
+            onPress={copyDiagnostics}
           />
         </Section>
 
@@ -1183,20 +1136,6 @@ const useStyles = createThemedStyles((p) => {
     height: StyleSheet.hairlineWidth,
     backgroundColor: C.divider,
     marginLeft: 60,
-  },
-  badge: {
-    backgroundColor: C.brandBlue,
-    borderRadius: 10,
-    minWidth: 20,
-    height: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 6,
-  },
-  badgeText: {
-    color: C.brandBlueForeground,
-    fontSize: 11,
-    fontWeight: '700',
   },
   aboutHeader: {
     alignItems: 'center',

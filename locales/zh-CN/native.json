@@ -21,7 +21,7 @@
   "navigation": {
     "wallet": "QRL 钱包",
     "settings": "设置",
-    "connections": "dApp 连接",
+    "connections": "dApps",
     "oops": "出错了！",
     "missing": "此页面不存在。",
     "home": "返回主屏幕！"
@@ -32,7 +32,6 @@
     "notificationsHint": "交易提醒和应用更新",
     "language": "语言",
     "languageHint": "选择钱包使用的语言",
-    "display": "显示",
     "theme": "主题",
     "themeHint": "选择钱包的外观",
     "themeDark": "深色",
@@ -74,17 +73,11 @@
     "approvalPinOffDone": "下次解锁后，应用会再次把你的 PIN 交给钱包。",
     "changePin": "更改 PIN",
     "changePinHint": "更新用于加密种子的 PIN",
-    "connections": "连接",
-    "addressBook": "地址簿",
-    "addressBookHint": "已保存的收款人，便于快速转账",
-    "dapps": "已连接的 dApp",
-    "dappsHint": "管理连接并查看历史记录",
     "data": "数据",
     "resetSession": "重置会话数据",
     "resetSessionHint": "清除此应用保存的会话数据。你的钱包不受影响。",
     "diagnostics": "复制诊断信息",
     "diagnosticsHint": "复制近期应用事件以提供给支持团队。不包含 PIN、种子或密钥。",
-    "wallet": "钱包",
     "removeAll": "移除所有钱包",
     "removeAllHint": "从此设备永久删除所有钱包",
     "version": "版本 {{version}}",
@@ -151,7 +144,7 @@
     "close": "关闭扫描器"
   },
   "dapps": {
-    "title": "dApp 连接",
+    "title": "dApps",
     "empty": "暂无 dApp 连接",
     "pairHint": "扫描 dApp 的二维码以配对钱包。",
     "active": "活跃",
