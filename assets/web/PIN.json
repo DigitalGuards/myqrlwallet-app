@@ -1,9 +1,9 @@
 {
   "comment": "Reviewed pin for the wallet document shipped in assets/web/index.html. A build verifies the file against this before it is packaged, so changing the wallet requires changing this file in a reviewed commit.",
-  "frontendCommit": "6a091152d453319163a752dd426fdd89783f89eb",
+  "frontendCommit": "5bcbaac666300b1602f3ad506c3e4100c49f0eaa",
   "frontendTag": "",
-  "frontendRef": "release/web-3.5.0 at 6a09115, the head of frontend pull request 540: web wallet 3.5.0. Since the last pin: the menu with a Tools page and four settings groups (#530), account and network answers that stay correct (#533), saved tokens and NFTs that stay in their lists (#504, #536, #537), amounts typed with a comma or a dot (#524, #526), fees next to an unusually high network tip (#525). The Proof page stays off in the app.",
+  "frontendRef": "release/web-3.5.0 at 5bcbaac, the head of frontend pull request 540: web wallet 3.5.0. Since the last pin: the menu with a Tools page and four settings groups (#530), account and network answers that stay correct (#533), saved tokens and NFTs that stay in their lists (#504, #536, #537), amounts typed with a comma or a dot (#524, #526), fees next to an unusually high network tip (#525). The build leaves out a page the app does not offer (#541).",
   "walletProfile": "v3-private",
-  "sha256": "e6307e5fa9eee05699c70343c049a803d6f6129c25e554aee304bb530e1ab11d",
-  "bytes": 4225768
+  "sha256": "0d9e90bd99038447e204e619cc61361e77541e6e05c2a08cf8f6054fc040bac7",
+  "bytes": 4146086
 }
