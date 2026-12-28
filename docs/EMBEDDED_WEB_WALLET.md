@@ -330,6 +330,29 @@ authoritative and revokes authorization immediately, so the link waits behind
 an unlock prompt. That is deliberate and is not worked around: see the note
 at the end of this document.
 
+## Choosing a file
+
+Two pages take a file: the import of a wallet file, and the Proof page, which
+seals the SHA-512 of a file on the chain. A seal fits one exact file, so the
+Proof page needs the file itself and never a converted copy.
+
+- **iOS.** The page asks for `application/octet-stream`. WebKit opens the Files
+  app for every type that is neither an image nor a movie, and the Files app
+  hands over the exact file. Without a type WebKit offers the camera and the
+  photo library first, and the library converts its pictures.
+- **Android.** The page asks for any file. Upstream opens `GET_CONTENT`, which
+  also lists apps that take a picture or record a sound on the spot, and adds a
+  photo and a video entry of its own as soon as an app holds `CAMERA`. Such a
+  file lies only in an app's own folder. Wherever upstream would offer the
+  camera, the patch in `patches/` opens `OPEN_DOCUMENT` without these entries:
+  the system's file picker with documents that exist already. The import of a
+  wallet file asks for `.json` and keeps `GET_CONTENT`.
+  `services/__tests__/WebViewFileChooser.test.ts` pins that.
+
+The file chooser of Android is another app, so the wallet locks when it opens,
+as it does for every other app. The WebView stays mounted behind the lock: the
+chosen file is there after the unlock.
+
 ## Returning the user to a dApp
 
 After an approval the wallet used to open the dApp's URL. There is no way to
