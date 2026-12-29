@@ -353,6 +353,28 @@ The file chooser of Android is another app, so the wallet locks when it opens,
 as it does for every other app. The WebView stays mounted behind the lock: the
 chosen file is there after the unlock.
 
+### Giving the exact file back on Android
+
+Android takes the location out of a photo or video before an app reads it,
+unless the app holds a permission that asks for all photos and videos. The bytes
+that the page seals may then exist nowhere on the phone. So the page offers
+"Save this exact file":
+
+- The app advertises `saveFile` in its capabilities on Android 10 and newer, the
+  first version that takes locations out. Without the flag the page offers no
+  copy.
+- The page sends `SAVE_FILE` with a `requestId` and the SHA-512 it shows. It
+  sends no bytes and no file name.
+- `modules/chosen-file` remembers the document that was chosen last in the web
+  view, copies it into Downloads and compares the SHA-512 on the way. The copy
+  stays hidden from other apps until the two are equal, and every other copy is
+  deleted. This needs no permission.
+- `SAVE_FILE_RESPONSE` carries the `requestId` and `saved`. Every request with a
+  valid `requestId` gets one.
+
+Reading the same chosen document again gives the same bytes, also after the
+phone has indexed the file. Choosing the file a second time can give others.
+
 ## Returning the user to a dApp
 
 After an approval the wallet used to open the dApp's URL. There is no way to
