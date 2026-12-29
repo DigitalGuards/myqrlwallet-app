@@ -14,3 +14,9 @@ jest.mock('expo-localization', () => ({
 jest.mock('expo-system-ui', () => ({
   setBackgroundColorAsync: jest.fn(() => Promise.resolve(true)),
 }));
+// The bridge and the capabilities import this module, and most of their tests
+// replace react-native, without which `expo` cannot load.
+jest.mock('./modules/chosen-file', () => ({
+  canSaveChosenFile: false,
+  saveChosenFile: jest.fn(() => Promise.resolve(false)),
+}));

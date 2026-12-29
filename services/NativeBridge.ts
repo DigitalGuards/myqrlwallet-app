@@ -20,6 +20,7 @@ import { isApprovalPinRequired, subscribeApprovalPin } from './ApprovalPin';
 import { parseConnectDiagnostic } from './ConnectDiagnostic';
 import { isLanguage, type Language } from '../i18n/languages';
 import { applyLanguage, restoreLanguagePreference, savedLanguagePreference } from '../i18n/preference';
+import { saveChosenFile } from '../modules/chosen-file';
 import {
   applyTheme,
   getThemeSnapshot,
@@ -33,6 +34,8 @@ export const NATIVE_PIN_COMMIT_ERROR = 'Native secure PIN commit failed';
 export const NATIVE_PIN_CHANGE_AMBIGUOUS_ERROR = 'Native PIN change outcome is ambiguous';
 
 const REQUEST_ID_PATTERN = /^[0-9a-f]{32}$/;
+/** A SHA-512, as the Proof page writes it. */
+const FILE_FINGERPRINT_PATTERN = /^[0-9a-f]{128}$/;
 const CHANNEL_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PIN_PATTERN = /^\d{4,6}$/;
 const MAX_CLIPBOARD_CHARS = 64 * 1024;
@@ -165,6 +168,7 @@ export type WebToNativeMessageType =
   | 'TX_CONFIRMED'
   | 'LOG'
   | 'OPEN_URL' // Open external URL in device browser
+  | 'SAVE_FILE' // Copy the file chosen last in the page into the phone's Downloads
   | 'HAPTIC' // Trigger haptic feedback
   // Seed persistence messages
   | 'SEED_STORED' // Web stored encrypted seed, native should backup
@@ -224,6 +228,7 @@ export type NativeToWebMessageType =
   | 'APP_LOCKED' // Native authorization dropped: the page clears any injected Device Login PIN
   | 'CLIPBOARD_SUCCESS'
   | 'SHARE_SUCCESS'
+  | 'SAVE_FILE_RESPONSE' // Whether that copy is in Downloads
   | 'ERROR'
   // Seed persistence messages
   | 'UNLOCK_WITH_PIN' // Native sends PIN after biometric success
@@ -1350,6 +1355,22 @@ class NativeBridge {
           return;
         }
         await this.handleShare(title, text, url);
+        break;
+      }
+
+      case 'SAVE_FILE': {
+        const requestId = payload?.requestId;
+        const fingerprint = payload?.fingerprint;
+        if (typeof requestId !== 'string' || !REQUEST_ID_PATTERN.test(requestId)) {
+          Logger.warn('NativeBridge', 'SAVE_FILE has an invalid request id');
+          return;
+        }
+        // The page's button waits for the answer, so every request gets one.
+        const saved =
+          typeof fingerprint === 'string' &&
+          FILE_FINGERPRINT_PATTERN.test(fingerprint) &&
+          (await saveChosenFile(fingerprint));
+        this.sendToWeb({ type: 'SAVE_FILE_RESPONSE', payload: { requestId, saved } });
         break;
       }
 
