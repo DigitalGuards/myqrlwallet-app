@@ -130,6 +130,12 @@ export default function WalletScreen() {
     router.push('/settings');
   }, []);
 
+  // The wallet page's "dApps" row opens the app's own list
+  const navigateToDApps = useCallback(() => {
+    Logger.debug('WalletScreen', 'Navigating to dApp connections');
+    router.push('/dapp-connections');
+  }, []);
+
   // Hint shown only when a biometric IS enrolled on the device but turned OFF
   // for this app (the per-app Face ID / Touch ID toggle in Settings is off, from
   // a sticky "Don't Allow"). BiometricService classifies this precisely via a
@@ -385,6 +391,7 @@ export default function WalletScreen() {
     NativeBridge.onBiometricUnlockRequest(performDeviceLoginUnlock);
     NativeBridge.onSeedStored(handleSeedStored);
     NativeBridge.onOpenNativeSettings(navigateToSettings);
+    NativeBridge.onOpenNativeDApps(navigateToDApps);
     NativeBridge.onQRScanRequest(handleQRScanRequest);
     NativeBridge.onDAppShowWebView(handleDAppShowWebView);
     NativeBridge.onWalletClearStarted(handleWalletClearStarted);
@@ -394,6 +401,7 @@ export default function WalletScreen() {
     handleSeedStored,
     handleQRScanRequest,
     navigateToSettings,
+    navigateToDApps,
     handleDAppShowWebView,
     handleWalletClearStarted,
     handleWalletCleared,

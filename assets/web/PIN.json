@@ -1,9 +1,9 @@
 {
   "comment": "Reviewed pin for the wallet document shipped in assets/web/index.html. A build verifies the file against this before it is packaged, so changing the wallet requires changing this file in a reviewed commit.",
-  "frontendCommit": "5125a7fc7594edb0a7981553d6eddc7ae09e9b40",
+  "frontendCommit": "c32109286201859abb5c47cc8381f305ade00d53",
   "frontendTag": "",
-  "frontendRef": "release/app-phone-header at 5125a7f, the head of frontend pull request 509: frontend main at 7e6f320 (vite 8.3.8, #508) plus the narrow-phone home header fix (#505, picked as 00f0aac): the header stays on one row and the active address on one line on phones down to 320 px.",
+  "frontendRef": "release/app-1.6.0-android at c321092, the head of frontend pull request 545: the live web wallet 3.5.0 (main 4a5ee23) plus two commits, the Proof page in the phone app (#542) and its button that lets the Android app save the exact file (#544). Since the last released pins: the menu with a Tools page and four settings groups (#530), account and network answers that stay correct (#533), saved tokens and NFTs that stay in their lists (#504, #536, #537), amounts typed with a comma or a dot (#524, #526), fees next to an unusually high network tip (#525).",
   "walletProfile": "v3-private",
-  "sha256": "99df71593eb2ac774ef47342ff0fe337a3b50bd5039a46c38e1efb9b652ced17",
-  "bytes": 4076500
+  "sha256": "723acb65b8c7105d708aaf3568c7398dcaf4dc65e267e1eaecd0b05a1cd640f4",
+  "bytes": 4229202
 }

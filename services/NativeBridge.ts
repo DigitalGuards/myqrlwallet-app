@@ -20,6 +20,7 @@ import { isApprovalPinRequired, subscribeApprovalPin } from './ApprovalPin';
 import { parseConnectDiagnostic } from './ConnectDiagnostic';
 import { isLanguage, type Language } from '../i18n/languages';
 import { applyLanguage, restoreLanguagePreference, savedLanguagePreference } from '../i18n/preference';
+import { saveChosenFile } from '../modules/chosen-file';
 import {
   applyTheme,
   getThemeSnapshot,
@@ -33,6 +34,8 @@ export const NATIVE_PIN_COMMIT_ERROR = 'Native secure PIN commit failed';
 export const NATIVE_PIN_CHANGE_AMBIGUOUS_ERROR = 'Native PIN change outcome is ambiguous';
 
 const REQUEST_ID_PATTERN = /^[0-9a-f]{32}$/;
+/** A SHA-512, as the Proof page writes it. */
+const FILE_FINGERPRINT_PATTERN = /^[0-9a-f]{128}$/;
 const CHANNEL_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PIN_PATTERN = /^\d{4,6}$/;
 const MAX_CLIPBOARD_CHARS = 64 * 1024;
@@ -165,6 +168,7 @@ export type WebToNativeMessageType =
   | 'TX_CONFIRMED'
   | 'LOG'
   | 'OPEN_URL' // Open external URL in device browser
+  | 'SAVE_FILE' // Copy the file chosen last in the page into the phone's Downloads
   | 'HAPTIC' // Trigger haptic feedback
   // Seed persistence messages
   | 'SEED_STORED' // Web stored encrypted seed, native should backup
@@ -178,6 +182,7 @@ export type WebToNativeMessageType =
   | 'CONTACTS_UPDATED' // Web address book changed, native should back it up
   // Navigation messages
   | 'OPEN_NATIVE_SETTINGS' // Request native app to open its settings screen
+  | 'OPEN_NATIVE_DAPPS' // Request native app to open its list of connected dApps
   // DApp Connect messages
   | 'DAPP_SHOW_WEBVIEW' // Request native to show/focus WebView tab (for approval)
   | 'DAPP_CONNECTED' // Notify native that a dApp connected
@@ -223,6 +228,7 @@ export type NativeToWebMessageType =
   | 'APP_LOCKED' // Native authorization dropped: the page clears any injected Device Login PIN
   | 'CLIPBOARD_SUCCESS'
   | 'SHARE_SUCCESS'
+  | 'SAVE_FILE_RESPONSE' // Whether that copy is in Downloads
   | 'ERROR'
   // Seed persistence messages
   | 'UNLOCK_WITH_PIN' // Native sends PIN after biometric success
@@ -283,6 +289,11 @@ type WebAppReadyCallback = () => Promise<void>;
  * Callback for when native settings should be opened
  */
 type OpenNativeSettingsCallback = () => void;
+
+/**
+ * Callback for when the native list of connected dApps should be opened
+ */
+type OpenNativeDAppsCallback = () => void;
 
 /**
  * Callback for when web app confirms wallet data cleared
@@ -357,6 +368,7 @@ class NativeBridge {
   private forcedThemeWarned = false;
   readonly unsubscribeTheme = subscribeTheme(() => this.sendTheme());
   private openNativeSettingsCallback: OpenNativeSettingsCallback | null = null;
+  private openNativeDAppsCallback: OpenNativeDAppsCallback | null = null;
   private walletClearedCallback: WalletClearedCallback | null = null;
   private walletClearStartedCallback: WalletClearStartedCallback | null = null;
   private pendingPinVerification: PendingPinVerification | null = null;
@@ -896,6 +908,13 @@ class NativeBridge {
   }
 
   /**
+   * Register callback for when the native dApps list should be opened
+   */
+  onOpenNativeDApps(callback: OpenNativeDAppsCallback) {
+    this.openNativeDAppsCallback = callback;
+  }
+
+  /**
    * Register callback for when web app confirms wallet data cleared
    */
   onWalletCleared(callback: WalletClearedCallback) {
@@ -1339,6 +1358,22 @@ class NativeBridge {
         break;
       }
 
+      case 'SAVE_FILE': {
+        const requestId = payload?.requestId;
+        const fingerprint = payload?.fingerprint;
+        if (typeof requestId !== 'string' || !REQUEST_ID_PATTERN.test(requestId)) {
+          Logger.warn('NativeBridge', 'SAVE_FILE has an invalid request id');
+          return;
+        }
+        // The page's button waits for the answer, so every request gets one.
+        const saved =
+          typeof fingerprint === 'string' &&
+          FILE_FINGERPRINT_PATTERN.test(fingerprint) &&
+          (await saveChosenFile(fingerprint));
+        this.sendToWeb({ type: 'SAVE_FILE_RESPONSE', payload: { requestId, saved } });
+        break;
+      }
+
       case 'TX_CONFIRMED': {
         const txHash = payload?.txHash;
         const txType = payload?.type;
@@ -1673,6 +1708,13 @@ class NativeBridge {
         Logger.debug('NativeBridge', 'Opening native settings');
         if (this.openNativeSettingsCallback) {
           this.openNativeSettingsCallback();
+        }
+        break;
+
+      case 'OPEN_NATIVE_DAPPS':
+        Logger.debug('NativeBridge', 'Opening native dApps list');
+        if (this.openNativeDAppsCallback) {
+          this.openNativeDAppsCallback();
         }
         break;
 

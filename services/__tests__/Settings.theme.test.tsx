@@ -98,7 +98,7 @@ describe('Settings theme row', () => {
     return isRecord(props.accessibilityState) && props.accessibilityState.checked === true;
   };
 
-  it('sits in the Display section and shows the current choice with the list closed', () => {
+  it('sits in the General section and shows the current choice with the list closed', () => {
     expect(textOf(row())).toContain('Same as the phone');
     expect(options()).toHaveLength(0);
   });

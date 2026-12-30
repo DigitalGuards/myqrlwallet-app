@@ -1,5 +1,6 @@
 import { act, type ReactElement } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
+import { router } from 'expo-router';
 import WalletScreen from '../../app/(tabs)/index';
 import QRLWebView from '../../components/QRLWebView';
 import QRScannerModal from '../../components/QRScannerModal';
@@ -83,6 +84,7 @@ jest.mock('../NativeBridge', () => ({
   onBiometricUnlockRequest: jest.fn(),
   onSeedStored: jest.fn(),
   onOpenNativeSettings: jest.fn(),
+  onOpenNativeDApps: jest.fn(),
   onQRScanRequest: jest.fn(),
   onDAppShowWebView: jest.fn(),
   onWalletClearStarted: jest.fn(),
@@ -163,6 +165,13 @@ describe('WalletScreen initial foreground and scanner lifecycle', () => {
       expect(setNativeAuthorization).toHaveBeenLastCalledWith(false);
     }
   );
+
+  it('opens the native dApps list when the wallet page asks for it', async () => {
+    await mount();
+    const open = required(jest.mocked(NativeBridge).onOpenNativeDApps.mock.calls[0])[0];
+    await act(() => runAsPromise(() => { open(); }));
+    expect(jest.mocked(router).push.mock.calls).toEqual([['/dapp-connections']]);
+  });
 
   it('starts once after the first document load on an active initial mount', async () => {
     await mount();

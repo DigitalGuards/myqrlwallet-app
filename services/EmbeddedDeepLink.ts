@@ -33,6 +33,8 @@ const WALLET_ROUTES: readonly string[] = [
   '/create-token',
   '/qr-view',
   '/transfer',
+  '/tools',
+  '/proof',
   '/settings',
   '/terms',
   '/privacy',

@@ -21,7 +21,7 @@
   "navigation": {
     "wallet": "QRL Wallet",
     "settings": "Einstellungen",
-    "connections": "DApp-Verbindungen",
+    "connections": "dApps",
     "oops": "Hoppla!",
     "missing": "Dieser Bildschirm ist nicht vorhanden.",
     "home": "Zum Startbildschirm!"
@@ -32,7 +32,6 @@
     "notificationsHint": "Transaktionsmeldungen und App-Updates",
     "language": "Sprache",
     "languageHint": "Sprache der Wallet auswählen",
-    "display": "Anzeige",
     "theme": "Design",
     "themeHint": "Erscheinungsbild der Wallet wählen",
     "themeDark": "Dunkel",
@@ -74,17 +73,11 @@
     "approvalPinOffDone": "Nach deiner nächsten Entsperrung gibt die App deine PIN wieder an die Wallet weiter.",
     "changePin": "PIN ändern",
     "changePinHint": "Die PIN ändern, mit der der Seed verschlüsselt wird",
-    "connections": "Verbindungen",
-    "addressBook": "Adressbuch",
-    "addressBookHint": "Gespeicherte Empfänger für schnelle Überweisungen",
-    "dapps": "Verbundene dApps",
-    "dappsHint": "Verbindungen verwalten und Verlauf anzeigen",
     "data": "Daten",
     "resetSession": "Sitzungsdaten zurücksetzen",
     "resetSessionHint": "Löscht die von dieser App gespeicherten Sitzungsdaten. Die Wallet bleibt unverändert.",
     "diagnostics": "Diagnosedaten kopieren",
     "diagnosticsHint": "Letzte App-Ereignisse für den Support kopieren. Enthält weder PIN noch Seed oder Schlüssel.",
-    "wallet": "Wallet",
     "removeAll": "Alle Wallets entfernen",
     "removeAllHint": "Alle Wallets dauerhaft von diesem Gerät löschen",
     "version": "Version {{version}}",
@@ -151,7 +144,7 @@
     "close": "Scanner schließen"
   },
   "dapps": {
-    "title": "dApp-Verbindungen",
+    "title": "dApps",
     "empty": "Keine dApp-Verbindungen",
     "pairHint": "Den QR-Code einer dApp scannen, um die Wallet zu koppeln.",
     "active": "Aktiv",
