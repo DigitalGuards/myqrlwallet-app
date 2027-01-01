@@ -1,5 +1,5 @@
 import { act, type ReactElement, type ReactNode } from 'react';
-import { InteractionManager } from 'react-native';
+import { InteractionManager, Platform } from 'react-native';
 import type { ReactTestRenderer } from 'react-test-renderer';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
@@ -89,6 +89,21 @@ describe('language restoration during root startup', () => {
   async function advance(ms: number) {
     await act(async () => { await jest.advanceTimersByTimeAsync(ms); });
   }
+
+  it.each([
+    ['android', 'transparentModal'],
+    ['ios', 'card'],
+  ] as const)('leaves the wallet page working under the list of dApps on %s', async (os, presentation) => {
+    jest.replaceProperty(Platform, 'OS', os);
+    jest.mocked(restoreLanguagePreference).mockResolvedValue(undefined);
+    jest.mocked(useFonts).mockReturnValue([true, null]);
+    screen = await create(<RootLayout />);
+    await advance(1);
+
+    expect(screen.root.findByProps({ name: 'dapp-connections' })).toHaveProperty(
+      'props.options.presentation', presentation,
+    );
+  });
 
   it.each(['restored', 'failed', 'pending'])(
     'matches the origin/dev fake-timer probe with a %s language read', async (outcome) => {

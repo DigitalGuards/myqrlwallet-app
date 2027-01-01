@@ -6,7 +6,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import 'react-native-reanimated';
-import { View, InteractionManager } from 'react-native';
+import { View, InteractionManager, Platform } from 'react-native';
 import * as Linking from 'expo-linking';
 
 import ScreenSecurityService from '../services/ScreenSecurityService';
@@ -267,6 +267,12 @@ export default function RootLayout() {
             options={{
               headerShown: true,
               title: t('navigation.connections'),
+              // Android takes a screen that is fully covered off the window. The
+              // wallet page's messages to the app then wait until it is back, and
+              // after a minute the whole page stands still: this list would not
+              // follow it, and no dApp could reach the wallet. Under a screen that
+              // may be transparent it stays. This one has a background of its own.
+              presentation: Platform.OS === 'android' ? 'transparentModal' : 'card',
               headerStyle: {
                 backgroundColor: APP_BACKGROUND,
               },
