@@ -345,12 +345,12 @@ export default function WalletScreen() {
   // Handle DAPP_SHOW_WEBVIEW - switch to WebView tab when dApp needs approval
   const handleDAppShowWebView = useCallback(() => {
     Logger.debug('WalletScreen', 'dApp requesting WebView focus');
-    // Only navigate if we're actually on a different tab. Calling replace('/')
-    // while already on '/' re-mounts the WebView, which reloads the wallet
-    // page and orphans any live socket.io connection. The fresh page then
+    // Only navigate if another screen is in front, and go back to this one.
+    // replace('/') would mount a second WebView, which loads the wallet page
+    // anew and orphans any live socket.io connection. The fresh page then
     // hits a reconnect storm behind CF's cold polling path.
     if (pathname !== '/') {
-      router.replace('/');
+      router.dismissTo('/');
     }
   }, [pathname]);
 
@@ -1007,6 +1007,15 @@ export default function WalletScreen() {
       }
     }, [isAuthorized])
   );
+
+  // Another screen of the app covered the wallet page and is gone. On Android
+  // the page stayed on the window under it and noticed nothing, so an approval
+  // that opened meanwhile starts its window again, as after the lock cover.
+  const wasCovered = useRef(false);
+  useEffect(() => {
+    if (isFocused && wasCovered.current) NativeBridge.sendAppUnlocked();
+    wasCovered.current = !isFocused;
+  }, [isFocused]);
 
   // Update session timestamp on screen focus
   useEffect(() => {

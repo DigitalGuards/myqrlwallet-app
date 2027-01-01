@@ -8,6 +8,7 @@ import {
   type AppStateStatus,
 } from 'react-native';
 import * as LocalAuthentication from 'expo-local-authentication';
+import { router } from 'expo-router';
 import WalletScreen from '../../app/(tabs)/index';
 import QRLWebView from '../../components/QRLWebView';
 import PinEntryModal from '../../components/PinEntryModal';
@@ -54,14 +55,15 @@ function callProp(node: Pick<TestInstance, 'props'>, key: string, ...args: unkno
 
 let mockGeneration = 0;
 let mockFocused = true;
+let mockPathname = '/';
 const mockInvalidationListeners = new Set<() => void>();
 jest.mock('../../components/QRLWebView', () => 'QRLWebView');
 jest.mock('../../components/PinEntryModal', () => 'PinEntryModal');
 jest.mock('../../components/QRScannerModal', () => 'QRScannerModal');
 jest.mock('../../components/QuantumLoadingScreen', () => 'QuantumLoadingScreen');
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn(), replace: jest.fn() },
-  usePathname: () => '/',
+  router: { push: jest.fn(), replace: jest.fn(), dismissTo: jest.fn() },
+  usePathname: () => mockPathname,
   useIsFocused: () => mockFocused,
   useFocusEffect: jest.fn(),
 }));
@@ -112,6 +114,7 @@ jest.mock('../NativeBridge', () => ({
   verifyPin: jest.fn((pin: string) => mockRunAsPromise(() => ({ success: /^\d{4,6}$/.test(pin) }))),
   setNativeAuthorization: jest.fn(),
   sendAppState: jest.fn(),
+  sendAppUnlocked: jest.fn(),
   onBiometricUnlockRequest: jest.fn(),
   onSeedStored: jest.fn(),
   onOpenNativeSettings: jest.fn(),
@@ -173,6 +176,7 @@ describe('WalletScreen with real BiometricService prompt-return lifecycle', () =
     jest.mocked(SeedStorageService).getPendingWalletWipe.mockResolvedValue(null);
     mockGeneration = 0;
     mockFocused = true;
+    mockPathname = '/';
     mockInvalidationListeners.clear();
     listeners.clear();
     prompts.length = 0;
@@ -295,6 +299,35 @@ describe('WalletScreen with real BiometricService prompt-return lifecycle', () =
       lockOverlay: false,
       spinner: false,
     });
+  });
+
+  it('starts the approval window of the page again when another screen no longer covers it', async () => {
+    const restarts = jest.spyOn(NativeBridge, 'sendAppUnlocked');
+    const focus = async (focused: boolean) => {
+      mockFocused = focused;
+      await act<undefined>(() => { screen.update(<WalletScreen />); });
+    };
+    await focus(true);
+    expect(restarts).not.toHaveBeenCalled();
+    await focus(false);
+    expect(restarts).not.toHaveBeenCalled();
+    await focus(true);
+    expect(restarts).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['/dapp-connections', [['/']]],
+    ['/', []],
+  ])('shows a request by going back to the wallet page, which is not loaded anew: from %s', async (from, back) => {
+    mockPathname = from;
+    await act<undefined>(() => { screen.update(<WalletScreen />); });
+    const replace = jest.spyOn(router, 'replace');
+    const dismissTo = jest.spyOn(router, 'dismissTo');
+
+    required(jest.mocked(NativeBridge).onDAppShowWebView.mock.calls.at(-1)?.[0])();
+
+    expect(dismissTo.mock.calls).toEqual(back);
+    expect(replace).not.toHaveBeenCalled();
   });
 
   it('keeps manual retry usable after focus changes during a pending OS prompt', async () => {
