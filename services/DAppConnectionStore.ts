@@ -17,8 +17,42 @@ export interface DAppConnectionRecord {
   url: string;
   connectedAccount: string;
   connectedAt: number;
+  /** When the dApp was last here, or null while it is. */
+  awaySince: number | null;
   disconnectedAt: number | null;
   explicitlyDisconnected: boolean;
+}
+
+/** One pairing the wallet page holds, and since when its dApp is away. */
+export interface DAppPairing {
+  channelId: string;
+  awaySince: number | null;
+}
+
+/**
+ * How long a dApp that left still counts as here: a page reload, or the way to
+ * this app and back. The wallet page uses the same time, but tells at once when
+ * the dApp left: 90 seconds later the page may stand still or be closed.
+ */
+const REJOIN_GRACE_MS = 90_000;
+const isAway = ({ awaySince }: DAppPairing): boolean =>
+  awaySince !== null && Date.now() - awaySince >= REJOIN_GRACE_MS;
+
+const isTime = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+
+/** The page's list, or null when anything in it is wrong: half a list would end the other half. */
+export function parseDAppPairings(value: unknown): DAppPairing[] | null {
+  if (!isArray(value) || value.length > MAX_RECORDS) return null;
+  const pairings: DAppPairing[] = [];
+  for (const entry of value) {
+    if (!isRecord(entry)) return null;
+    const { channelId, awaySince } = entry;
+    if (typeof channelId !== 'string' || !CHANNEL_ID_PATTERN.test(channelId)) return null;
+    if (awaySince !== null && !isTime(awaySince)) return null;
+    pairings.push({ channelId, awaySince });
+  }
+  return pairings;
 }
 
 class DAppConnectionStore {
@@ -26,6 +60,8 @@ class DAppConnectionStore {
   private loaded = false;
   private loadPromise: Promise<void> | null = null;
   private writeChain: Promise<void> = Promise.resolve();
+  /** What the page said last. A connection that is written later can already be over there. */
+  private pairings: readonly DAppPairing[] = [];
 
   private sanitizeRecord(record: DAppConnectionRecord): DAppConnectionRecord {
     return {
@@ -45,6 +81,7 @@ class DAppConnectionStore {
       url,
       connectedAccount,
       connectedAt,
+      awaySince,
       disconnectedAt,
       explicitlyDisconnected,
     } = value;
@@ -58,21 +95,11 @@ class DAppConnectionStore {
       url.length > MAX_URL_LENGTH ||
       typeof connectedAccount !== 'string' ||
       !isQrlAddress(connectedAccount) ||
-      typeof connectedAt !== 'number' ||
-      !Number.isSafeInteger(connectedAt) ||
-      connectedAt < 0 ||
+      !isTime(connectedAt) ||
+      (disconnectedAt !== null && !isTime(disconnectedAt)) ||
       typeof explicitlyDisconnected !== 'boolean'
     ) {
       return null;
-    }
-    if (disconnectedAt !== null) {
-      if (
-        typeof disconnectedAt !== 'number' ||
-        !Number.isSafeInteger(disconnectedAt) ||
-        disconnectedAt < 0
-      ) {
-        return null;
-      }
     }
     return {
       channelId,
@@ -80,6 +107,8 @@ class DAppConnectionStore {
       url,
       connectedAccount,
       connectedAt,
+      // Records from before the field have none.
+      awaySince: isTime(awaySince) ? awaySince : null,
       disconnectedAt,
       explicitlyDisconnected,
     };
@@ -189,7 +218,7 @@ class DAppConnectionStore {
 
   /** Add or update a connection when a dApp connects */
   async onConnected(
-    record: Omit<DAppConnectionRecord, 'disconnectedAt' | 'explicitlyDisconnected'>
+    record: Omit<DAppConnectionRecord, 'awaySince' | 'disconnectedAt' | 'explicitlyDisconnected'>
   ): Promise<void> {
     if (!isQrlAddress(record.connectedAccount)) {
       throw new Error('Invalid dApp connected account');
@@ -201,8 +230,7 @@ class DAppConnectionStore {
       record.name.length > MAX_NAME_LENGTH ||
       typeof record.url !== 'string' ||
       record.url.length > MAX_URL_LENGTH ||
-      !Number.isSafeInteger(record.connectedAt) ||
-      record.connectedAt < 0
+      !isTime(record.connectedAt)
     ) {
       throw new Error('Invalid dApp connection record');
     }
@@ -212,6 +240,8 @@ class DAppConnectionStore {
       const existing = this.records.findIndex((r) => r.channelId === record.channelId);
       const entry = this.sanitizeRecord({
         ...record,
+        awaySince:
+          this.pairings.find((p) => p.channelId === record.channelId)?.awaySince ?? null,
         disconnectedAt: null,
         explicitlyDisconnected: false,
       });
@@ -241,6 +271,31 @@ class DAppConnectionStore {
     });
   }
 
+  /**
+   * Take over what the wallet page says about its pairings. It is the one that
+   * knows: a pairing missing there has ended, also when nobody said so (after
+   * its seven days, or while the app was closed), and one that is there lives.
+   */
+  async onPairings(pairings: readonly DAppPairing[]): Promise<void> {
+    await this.queueWrite(async () => {
+      await this.load();
+      this.pairings = pairings;
+      const before = JSON.stringify(this.records);
+      const now = Date.now();
+      for (const record of this.records) {
+        const pairing = pairings.find((p) => p.channelId === record.channelId);
+        if (pairing) {
+          record.awaySince = pairing.awaySince;
+          record.disconnectedAt = null;
+          record.explicitlyDisconnected = false;
+        } else {
+          record.disconnectedAt ??= now;
+        }
+      }
+      if (JSON.stringify(this.records) !== before) await this.save();
+    });
+  }
+
   /** Remove a specific connection record */
   async remove(channelId: string): Promise<void> {
     if (!CHANNEL_ID_PATTERN.test(channelId)) throw new Error('Invalid dApp channel ID');
@@ -257,10 +312,18 @@ class DAppConnectionStore {
     return [...this.records];
   }
 
-  /** Get active (connected) records */
+  /** Records whose dApp is here */
   async getActive(): Promise<DAppConnectionRecord[]> {
     await this.load();
-    return this.records.filter((r) => r.disconnectedAt === null);
+    return this.records.filter((r) => r.disconnectedAt === null && !isAway(r));
+  }
+
+  /** Records whose dApp is away and may come back without a new code, seen last first */
+  async getRemembered(): Promise<DAppConnectionRecord[]> {
+    await this.load();
+    return this.records
+      .filter((r) => r.disconnectedAt === null && isAway(r))
+      .sort((a, b) => (b.awaySince ?? 0) - (a.awaySince ?? 0));
   }
 
   /** Get disconnected (past) records */
@@ -285,6 +348,7 @@ class DAppConnectionStore {
         this.loaded = true;
       }
       this.records = [];
+      this.pairings = [];
       await this.save();
       await AsyncStorage.removeItem('@dapp_connection_history');
       if ((await AsyncStorage.getItem('@dapp_connection_history')) !== null) {

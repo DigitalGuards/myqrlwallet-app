@@ -150,6 +150,7 @@ myqrlwallet-app/
 | `PIN_VERIFIED` | `{ success, error? }` | PIN verification result |
 | `OPEN_NATIVE_SETTINGS` | - | Open native settings tab |
 | `OPEN_NATIVE_DAPPS` | - | Open the native list of connected dApps. Sent only when the app advertises `dappsScreen`; dropped while the wallet is locked |
+| `DAPP_PAIRINGS` | `{ pairings: [{ channelId, awaySince }] }` | Every dApp pairing the wallet holds: `awaySince` is null while the dApp is here, otherwise the time it was last here. The native list follows it: a dApp that left stays active for another 90 seconds and is remembered after that, and a listed connection that is missing here has ended. Sent after each unlock and on every change, only when the app advertises `dappPairings`. Allowed while locked; an invalid entry drops the whole message |
 | `LOG` | `{ message }` | Debug logging |
 
 ### Native → Web Messages

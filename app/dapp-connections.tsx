@@ -116,18 +116,36 @@ const pulseStyles = StyleSheet.create({
   },
 });
 
+/** Here now, away but remembered by the wallet, or over. */
+type Place = 'active' | 'remembered' | 'ended';
+
+const WHEN = {
+  active: 'dapps.connected',
+  remembered: 'dapps.lastHere',
+  ended: 'dapps.disconnected',
+} as const;
+
+const ACTION = {
+  active: 'common.disconnect',
+  remembered: 'dapps.forget',
+  ended: 'common.remove',
+} as const;
+
 interface ConnectionRowProps {
   record: DAppConnectionRecord;
+  place: Place;
   now: number;
-  onAction: (channelId: string, isActive: boolean) => void;
+  onAction: (channelId: string, place: Place) => void;
 }
 
-function ConnectionRow({ record, now, onAction }: ConnectionRowProps) {
+function ConnectionRow({ record, place, now, onAction }: ConnectionRowProps) {
   useNativeLanguage();
   const C = useC();
   const styles = useStyles();
-  const isActive = record.disconnectedAt === null;
-  const ts = isActive ? record.connectedAt : (record.disconnectedAt ?? record.connectedAt);
+  const isActive = place === 'active';
+  const ts = isActive
+    ? record.connectedAt
+    : (record.disconnectedAt ?? record.awaySince ?? record.connectedAt);
   const rel = relativeTime(ts, now);
   const abs = absoluteTime(ts);
   const tileColor = isActive ? C.green : C.gray;
@@ -180,30 +198,39 @@ function ConnectionRow({ record, now, onAction }: ConnectionRowProps) {
           </TouchableOpacity>
         ) : null}
         <Text style={styles.timestamp}>
-          {t(isActive ? 'dapps.connected' : 'dapps.disconnected', { time: rel })}
+          {t(WHEN[place], { time: rel })}
           {rel !== abs ? ` · ${abs}` : ''}
         </Text>
       </View>
       <TouchableOpacity
         activeOpacity={0.6}
         style={[styles.actionButton, isActive ? styles.disconnectButton : styles.removeButton]}
-        onPress={() => onAction(record.channelId, isActive)}
+        onPress={() => onAction(record.channelId, place)}
       >
         <Text style={[styles.actionText, isActive ? styles.disconnectText : styles.removeText]}>
-          {isActive ? t('common.disconnect') : t('common.remove')}
+          {t(ACTION[place])}
         </Text>
       </TouchableOpacity>
     </View>
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({
+  title,
+  hint,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  children: React.ReactNode;
+}) {
   const styles = useStyles();
   const items = React.Children.toArray(children).filter(Boolean);
   if (items.length === 0) return null;
   return (
     <View style={styles.sectionWrap}>
       <Text style={styles.sectionLabel}>{title}</Text>
+      {hint ? <Text style={styles.sectionHint}>{hint}</Text> : null}
       <View style={styles.card}>
         {items.map((child, i) => (
           <React.Fragment key={i}>
@@ -222,6 +249,7 @@ export default function DAppConnectionsScreen() {
   const styles = useStyles();
   const navigation = useNavigation();
   const [active, setActive] = useState<DAppConnectionRecord[]>([]);
+  const [remembered, setRemembered] = useState<DAppConnectionRecord[]>([]);
   const [recent, setRecent] = useState<DAppConnectionRecord[]>([]);
   const [now, setNow] = useState<number>(() => Date.now());
 
@@ -231,30 +259,49 @@ export default function DAppConnectionsScreen() {
 
   const loadConnections = useCallback(async () => {
     try {
-      const [activeRecords, recentRecords] = await Promise.all([
+      const [activeRecords, rememberedRecords, recentRecords] = await Promise.all([
         DAppConnectionStore.getActive(),
+        DAppConnectionStore.getRemembered(),
         DAppConnectionStore.getRecent(),
       ]);
       setActive(activeRecords);
+      setRemembered(rememberedRecords);
       setRecent(recentRecords);
     } catch (err) {
       Logger.error('DAppConnections', 'Failed to load:', err);
       setActive([]);
+      setRemembered([]);
       setRecent([]);
     }
   }, []);
 
   useFocusEffect(
     useCallback(() => {
-      void loadConnections();
-      setNow(Date.now());
-      const id = setInterval(() => setNow(Date.now()), 30_000);
+      const refresh = () => {
+        void loadConnections();
+        setNow(Date.now());
+      };
+      refresh();
+      const id = setInterval(refresh, 30_000);
       return () => clearInterval(id);
     }, [loadConnections])
   );
 
-  const handleAction = (channelId: string, isActive: boolean) => {
-    if (isActive) {
+  const endPairing = async (channelId: string) => {
+    try {
+      const result = await NativeBridge.requestDAppDisconnect(channelId);
+      if (!result.success) {
+        throw new Error(result.error || 'Disconnect was not confirmed');
+      }
+      await loadConnections();
+    } catch (err) {
+      Logger.error('DAppConnections', 'Failed to disconnect:', err);
+      Alert.alert(t('common.error'), t('dapps.disconnectFailed'));
+    }
+  };
+
+  const handleAction = (channelId: string, place: Place) => {
+    if (place === 'active') {
       Alert.alert(
         t('dapps.disconnectTitle'),
         t('dapps.disconnectWarning'),
@@ -263,21 +310,12 @@ export default function DAppConnectionsScreen() {
           {
             text: t('common.disconnect'),
             style: 'destructive',
-            onPress: async () => {
-              try {
-                const result = await NativeBridge.requestDAppDisconnect(channelId);
-                if (!result.success) {
-                  throw new Error(result.error || 'Disconnect was not confirmed');
-                }
-                await loadConnections();
-              } catch (err) {
-                Logger.error('DAppConnections', 'Failed to disconnect:', err);
-                Alert.alert(t('common.error'), t('dapps.disconnectFailed'));
-              }
-            },
+            onPress: () => endPairing(channelId),
           },
         ]
       );
+    } else if (place === 'remembered') {
+      void endPairing(channelId);
     } else {
       DAppConnectionStore.remove(channelId)
         .then(() => loadConnections())
@@ -288,7 +326,7 @@ export default function DAppConnectionsScreen() {
     }
   };
 
-  const isEmpty = active.length === 0 && recent.length === 0;
+  const isEmpty = active.length + remembered.length + recent.length === 0;
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
@@ -319,12 +357,35 @@ export default function DAppConnectionsScreen() {
         >
           <Section title={t('dapps.active')}>
             {active.map((r) => (
-              <ConnectionRow key={r.channelId} record={r} now={now} onAction={handleAction} />
+              <ConnectionRow
+                key={r.channelId}
+                record={r}
+                place="active"
+                now={now}
+                onAction={handleAction}
+              />
+            ))}
+          </Section>
+          <Section title={t('dapps.remembered')} hint={t('dapps.rememberedHint')}>
+            {remembered.map((r) => (
+              <ConnectionRow
+                key={r.channelId}
+                record={r}
+                place="remembered"
+                now={now}
+                onAction={handleAction}
+              />
             ))}
           </Section>
           <Section title={t('dapps.recent')}>
             {recent.map((r) => (
-              <ConnectionRow key={r.channelId} record={r} now={now} onAction={handleAction} />
+              <ConnectionRow
+                key={r.channelId}
+                record={r}
+                place="ended"
+                now={now}
+                onAction={handleAction}
+              />
             ))}
           </Section>
           <View style={styles.footer} />
@@ -377,6 +438,14 @@ const useStyles = createThemedStyles((p) => {
     color: C.textSecondary,
     marginBottom: 10,
     marginLeft: 4,
+  },
+  sectionHint: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: C.textSecondary,
+    marginTop: -4,
+    marginBottom: 10,
+    marginHorizontal: 4,
   },
   card: {
     backgroundColor: C.card,
