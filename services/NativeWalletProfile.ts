@@ -233,6 +233,9 @@ export const NATIVE_WEBVIEW_INJECTED_OBJECT = Object.freeze({
     // The app has its own list of connected dApps and opens it on
     // OPEN_NATIVE_DAPPS. Without this flag the page shows its own list.
     dappsScreen: true,
+    // That list takes over DAPP_PAIRINGS: which dApps are here, which the
+    // wallet only remembers. Without this flag the page does not send it.
+    dappPairings: true,
     // The app copies the file chosen last in the page into Downloads on
     // SAVE_FILE. Without this flag the Proof page offers no copy.
     ...(canSaveChosenFile ? { saveFile: true } : {}),

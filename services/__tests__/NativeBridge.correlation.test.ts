@@ -22,9 +22,11 @@ jest.mock('../SeedStorageService', () => ({
   },
 }));
 jest.mock('../DAppConnectionStore', () => ({
+  ...jest.requireActual<typeof import('../DAppConnectionStore')>('../DAppConnectionStore'),
   __esModule: true,
   default: {
     onDisconnected: jest.fn().mockResolvedValue(undefined),
+    onPairings: jest.fn().mockResolvedValue(undefined),
   },
 }));
 jest.mock('../WebViewService', () => ({
@@ -50,6 +52,7 @@ const CHANNEL_ID = '11111111-1111-4111-8111-111111111111';
 const mockGetDeviceCredential = jest.spyOn(SeedStorageService, 'getDeviceCredential');
 const mockGetPendingWalletWipe = jest.spyOn(SeedStorageService, 'getPendingWalletWipe');
 const mockOnDisconnected = jest.spyOn(DAppConnectionStore, 'onDisconnected');
+const mockOnPairings = jest.spyOn(DAppConnectionStore, 'onPairings');
 const mockRandomBytes = jest.mocked(Crypto).getRandomBytes;
 const DOCUMENT_ID = 'de'.repeat(16);
 const nativeHandle = NativeBridge.handle.bind(NativeBridge);
@@ -242,6 +245,45 @@ describe('NativeBridge correlation and generation boundaries', () => {
       payload: { channelId: CHANNEL_ID, explicit: true },
     });
     expect(mockOnDisconnected).toHaveBeenCalledWith(CHANNEL_ID, true);
+  });
+
+  it('hands the list of pairings on, also while the native lock is active', async () => {
+    const pairings = [{ channelId: CHANNEL_ID, awaySince: 1_800_000_000_000 }];
+    await handleBridge({ type: 'DAPP_PAIRINGS', payload: { pairings } });
+    expect(mockOnPairings).toHaveBeenLastCalledWith(pairings);
+
+    NativeBridge.invalidateAuthorization();
+    await handleBridge({ type: 'DAPP_PAIRINGS', payload: { pairings: [] } });
+    expect(mockOnPairings).toHaveBeenLastCalledWith([]);
+  });
+
+  it('waits with the list until the ending before it is written down', async () => {
+    let written = (): void => undefined;
+    mockOnDisconnected.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          written = resolve;
+        }),
+    );
+    const ending = handleBridge({
+      type: 'DAPP_DISCONNECTED',
+      payload: { channelId: CHANNEL_ID, explicit: false },
+    });
+    const list = handleBridge({ type: 'DAPP_PAIRINGS', payload: { pairings: [] } });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(mockOnPairings).not.toHaveBeenCalled();
+
+    written();
+    await Promise.all([ending, list]);
+    expect(mockOnPairings).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes no list of pairings that is broken, or that meets a wallet being cleared', async () => {
+    await handleBridge({ type: 'DAPP_PAIRINGS', payload: {} });
+    await handleBridge({ type: 'DAPP_PAIRINGS', payload: { pairings: [{ channelId: 'x', awaySince: null }] } });
+    NativeBridge.beginWalletClear();
+    await handleBridge({ type: 'DAPP_PAIRINGS', payload: { pairings: [] } });
+    expect(mockOnPairings).not.toHaveBeenCalled();
   });
 
   it('authenticates only the document that echoes its exact post-reset challenge', async () => {

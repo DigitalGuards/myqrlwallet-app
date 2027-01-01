@@ -28,6 +28,7 @@ const record: DAppConnectionRecord = {
   url: 'https://example.test',
   connectedAccount: `Q${'ab'.repeat(64)}`,
   connectedAt: 9007199254740991,
+  awaySince: null,
   disconnectedAt: null,
   explicitlyDisconnected: false,
 };

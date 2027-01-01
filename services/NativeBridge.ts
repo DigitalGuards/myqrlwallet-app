@@ -5,7 +5,7 @@ import * as Crypto from 'expo-crypto';
 import * as Haptics from 'expo-haptics';
 import type WebView from 'react-native-webview';
 import SeedStorageService from './SeedStorageService';
-import DAppConnectionStore from './DAppConnectionStore';
+import DAppConnectionStore, { parseDAppPairings } from './DAppConnectionStore';
 import WebViewService from './WebViewService';
 import Logger from './Logger';
 import Diagnostics from './Diagnostics';
@@ -187,6 +187,7 @@ export type WebToNativeMessageType =
   | 'DAPP_SHOW_WEBVIEW' // Request native to show/focus WebView tab (for approval)
   | 'DAPP_CONNECTED' // Notify native that a dApp connected
   | 'DAPP_DISCONNECTED' // Notify native that a dApp disconnected
+  | 'DAPP_PAIRINGS' // Every pairing the page holds, and since when its dApp is away
   | 'DAPP_DISCONNECT_RESPONSE' // Correlated durable dApp disconnect result
   | 'DAPP_HAPTIC' // Trigger haptic for dApp approve/reject
   | 'CONNECT_DIAGNOSTIC' // Fixed-vocabulary report of what the dApp connection does
@@ -211,6 +212,8 @@ const LOCKED_ALLOWED_MESSAGE_TYPES: ReadonlySet<string> = new Set<WebToNativeMes
   // peer-leave grace ran out in the background) left the dApp list showing
   // a connection that was gone, with nothing to resend it.
   'DAPP_DISCONNECTED',
+  // Only says which of the listed connections are here, away or over.
+  'DAPP_PAIRINGS',
   // Records one fixed-vocabulary line and changes nothing else, so it is
   // accepted while locked and while away.
   'CONNECT_DIAGNOSTIC',
@@ -1865,6 +1868,17 @@ class NativeBridge {
             await DAppConnectionStore.onDisconnected(disconnectChannelId, explicit);
           });
         }
+        break;
+      }
+
+      case 'DAPP_PAIRINGS': {
+        if (this.walletClearInProgress) break;
+        const pairings = parseDAppPairings(payload?.pairings);
+        if (pairings === null) {
+          Logger.warn('NativeBridge', 'DAPP_PAIRINGS has an invalid payload');
+          return;
+        }
+        await this.enqueueDAppStoreWrite(() => DAppConnectionStore.onPairings(pairings));
         break;
       }
 

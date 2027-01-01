@@ -47,6 +47,7 @@ describe('native Testnet v3 compatibility contract', () => {
         appLockedSignal: true,
         connectDiagnostics: true,
         dappsScreen: true,
+        dappPairings: true,
       },
     });
     const source = readFileSync(resolve(__dirname, '../../components/QRLWebView.tsx'), 'utf8');
@@ -320,11 +321,11 @@ describe('native network profile table', () => {
   it('advertises networkProfile v3-private with the testnet pins in a default build', () => {
     expect(NATIVE_NETWORK).toEqual({ ok: true, network: NATIVE_NETWORK_TABLE.testnet });
     expect(NATIVE_NETWORK_ERROR).toBeNull();
-    // The object every earlier release injected, plus the connectDiagnostics and dappsScreen flags.
+    // The object every earlier release injected, plus the connectDiagnostics, dappsScreen and dappPairings flags.
     expect(JSON.stringify(NATIVE_WEBVIEW_INJECTED_OBJECT)).toBe(
       '{"qrlWalletCapabilities":{"bridgeVersion":1,"addressScheme":"qip55-64",' +
         '"networkProfile":"v3-private","chainId":"0x7e7e",' +
-        `"genesisHash":"${TESTNET_GENESIS}","platform":"${Platform.OS}","appLockedSignal":true,"connectDiagnostics":true,"dappsScreen":true}}`,
+        `"genesisHash":"${TESTNET_GENESIS}","platform":"${Platform.OS}","appLockedSignal":true,"connectDiagnostics":true,"dappsScreen":true,"dappPairings":true}}`,
     );
   });
 
