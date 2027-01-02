@@ -1,8 +1,10 @@
 import {
   embeddedHashRouteForWalletUrl,
   isWalletUniversalLink,
+  MAX_EMBEDDED_ROUTE_LENGTH,
 } from '../EmbeddedDeepLink';
 import { normalizeQrlConnectDeepLink } from '../DAppDeepLink';
+import EmbeddedRouteIntent from '../EmbeddedRouteIntent';
 
 jest.mock('../Logger', () => ({ debug: jest.fn(), warn: jest.fn(), error: jest.fn() }));
 
@@ -28,6 +30,15 @@ describe('wallet universal link to embedded route', () => {
     for (const [url, route] of cases) {
       expect(embeddedHashRouteForWalletUrl(url)).toBe(route);
     }
+  });
+
+  it('hands on the longest route, and none longer than that', () => {
+    const longest = `#/nft/${CONTRACT}/${LARGEST_ID}`;
+    expect(longest).toHaveLength(MAX_EMBEDDED_ROUTE_LENGTH);
+    expect(EmbeddedRouteIntent.queue(longest)).toBe(true);
+    expect(EmbeddedRouteIntent.consume()).toBe(longest);
+    expect(EmbeddedRouteIntent.queue(`${longest}0`)).toBe(false);
+    expect(EmbeddedRouteIntent.consume()).toBeNull();
   });
 
   it('leaves the dApp pairing path to the unchanged DAPP_URI flow', () => {

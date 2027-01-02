@@ -44,6 +44,7 @@ import {
   detectEmbeddedWalletProfile,
   embeddedProfileErrorMessage,
 } from '../services/EmbeddedWalletProfile';
+import { MAX_EMBEDDED_ROUTE_LENGTH } from '../services/EmbeddedDeepLink';
 import { externalOpenDecision } from '../services/ExternalLinkPolicy';
 import {
   NATIVE_BACK_MESSAGE_TYPE,
@@ -540,7 +541,11 @@ const QRLWebView = forwardRef<QRLWebViewRef, QRLWebViewProps>(({
   // as a document. Same-document fragment change, so no navigation request.
   const navigateToEmbeddedRoute = useCallback((route: string): boolean => {
     if (!isEmbedded || !webViewRef.current) return false;
-    if (typeof route !== 'string' || route.length > 256 || !EMBEDDED_ROUTE_PATTERN.test(route)) {
+    if (
+      typeof route !== 'string' ||
+      route.length > MAX_EMBEDDED_ROUTE_LENGTH ||
+      !EMBEDDED_ROUTE_PATTERN.test(route)
+    ) {
       Logger.warn('QRLWebView', 'Refused an unsupported embedded route');
       return false;
     }

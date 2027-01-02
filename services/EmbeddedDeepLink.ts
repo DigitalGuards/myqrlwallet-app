@@ -51,6 +51,9 @@ const WALLET_ROUTES: readonly string[] = [
 /** /nft/<contract address>/<token id>: Q and 128 hex digits, and up to the largest uint512. */
 const NFT_ROUTE_PATTERN = /^\/nft\/Q[0-9a-fA-F]{128}\/[0-9]{1,155}$/;
 
+/** The longest route made here: an NFT page with a token id of 155 digits. */
+export const MAX_EMBEDDED_ROUTE_LENGTH = 291;
+
 /** Paths owned by the dApp pairing flow, never turned into a route. */
 const CONNECT_PATH = '/connect';
 

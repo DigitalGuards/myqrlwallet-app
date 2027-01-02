@@ -9,6 +9,7 @@
  * This carries no secret. Pairing URIs keep going through NativeBridge, which
  * has its own authorization, document-binding and lifetime rules.
  */
+import { MAX_EMBEDDED_ROUTE_LENGTH } from './EmbeddedDeepLink';
 import Logger from './Logger';
 
 const ROUTE_INTENT_TTL_MS = 60_000;
@@ -22,7 +23,11 @@ class EmbeddedRouteIntentStore {
 
   /** Record a route. Returns false when it is not a usable hash route. */
   queue(route: string): boolean {
-    if (typeof route !== 'string' || !route.startsWith('#/') || route.length > 256) {
+    if (
+      typeof route !== 'string' ||
+      !route.startsWith('#/') ||
+      route.length > MAX_EMBEDDED_ROUTE_LENGTH
+    ) {
       return false;
     }
     this.route = route;
