@@ -519,6 +519,11 @@ describe('embedded QRLWebView', () => {
     const script = mockWebViewNode.injectJavaScript.mock.calls[0]?.[0];
     expect(script).toContain('window.location.hash="/transfer"');
 
+    // An NFT page with the longest token id.
+    const longest = `#/nft/Q${'a'.repeat(128)}/${'9'.repeat(155)}`;
+    expect(ref.current?.navigateToEmbeddedRoute(longest)).toBe(true);
+    expect(ref.current?.navigateToEmbeddedRoute(`${longest}9`)).toBe(false);
+
     mockWebViewNode.injectJavaScript.mockClear();
     mockWebViewNode.clearCache.mockClear();
     mockWebViewNode.goBack.mockClear();

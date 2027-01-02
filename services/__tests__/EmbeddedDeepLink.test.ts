@@ -1,10 +1,15 @@
 import {
   embeddedHashRouteForWalletUrl,
   isWalletUniversalLink,
+  MAX_EMBEDDED_ROUTE_LENGTH,
 } from '../EmbeddedDeepLink';
 import { normalizeQrlConnectDeepLink } from '../DAppDeepLink';
+import EmbeddedRouteIntent from '../EmbeddedRouteIntent';
 
 jest.mock('../Logger', () => ({ debug: jest.fn(), warn: jest.fn(), error: jest.fn() }));
+
+const CONTRACT = `Q${'12abCD'.repeat(21)}90`;
+const LARGEST_ID = (2n ** 512n - 1n).toString();
 
 describe('wallet universal link to embedded route', () => {
   it('maps known wallet paths onto hash routes', () => {
@@ -19,14 +24,21 @@ describe('wallet universal link to embedded route', () => {
       ['https://qrlwallet.com/dapp-sessions', '#/dapp-sessions'],
       ['https://qrlwallet.com/address-book', '#/address-book'],
       ['https://qrlwallet.com:443/settings', '#/settings'],
-      [
-        'https://qrlwallet.com/nft/0x1234567890abcdef1234567890ABCDEF12345678/42',
-        '#/nft/0x1234567890abcdef1234567890ABCDEF12345678/42',
-      ],
+      [`https://qrlwallet.com/nft/${CONTRACT}/42`, `#/nft/${CONTRACT}/42`],
+      [`https://qrlwallet.com/nft/${CONTRACT}/${LARGEST_ID}`, `#/nft/${CONTRACT}/${LARGEST_ID}`],
     ];
     for (const [url, route] of cases) {
       expect(embeddedHashRouteForWalletUrl(url)).toBe(route);
     }
+  });
+
+  it('hands on the longest route, and none longer than that', () => {
+    const longest = `#/nft/${CONTRACT}/${LARGEST_ID}`;
+    expect(longest).toHaveLength(MAX_EMBEDDED_ROUTE_LENGTH);
+    expect(EmbeddedRouteIntent.queue(longest)).toBe(true);
+    expect(EmbeddedRouteIntent.consume()).toBe(longest);
+    expect(EmbeddedRouteIntent.queue(`${longest}0`)).toBe(false);
+    expect(EmbeddedRouteIntent.consume()).toBeNull();
   });
 
   it('leaves the dApp pairing path to the unchanged DAPP_URI flow', () => {
@@ -40,8 +52,12 @@ describe('wallet universal link to embedded route', () => {
     for (const url of [
       'https://qrlwallet.com/does-not-exist',
       'https://qrlwallet.com/transfer/extra',
-      'https://qrlwallet.com/nft/0xdeadbeef/1',
-      'https://qrlwallet.com/nft/0x1234567890abcdef1234567890abcdef12345678/notanumber',
+      'https://qrlwallet.com/nft/Qdeadbeef/1',
+      'https://qrlwallet.com/nft/0x1234567890abcdef1234567890abcdef12345678/1',
+      `https://qrlwallet.com/nft/${CONTRACT}a/1`,
+      `https://qrlwallet.com/nft/${CONTRACT}/notanumber`,
+      `https://qrlwallet.com/nft/${CONTRACT}/${LARGEST_ID}0`,
+      `https://qrlwallet.com/nft/${CONTRACT}/1/extra`,
     ]) {
       expect(embeddedHashRouteForWalletUrl(url)).toBeNull();
     }

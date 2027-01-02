@@ -10,7 +10,6 @@ import {
   TouchableOpacity,
   StyleSheet,
   KeyboardAvoidingView,
-  Platform,
   ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -154,10 +153,8 @@ export const ChangePinOverlay: React.FC<ChangePinOverlayProps> = ({ visible, onS
 
   return (
     <View style={styles.root}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.overlay}
-      >
+      {/* Android no longer makes the window smaller for the keyboard, so both phones need the padding. */}
+      <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
           <View style={styles.card}>
             <View style={styles.tileWrap}>
