@@ -1,5 +1,5 @@
 import { act, type ReactElement } from 'react';
-import { BackHandler, Modal, TextInput, TouchableOpacity } from 'react-native';
+import { BackHandler, KeyboardAvoidingView, Modal, Platform, TextInput, TouchableOpacity } from 'react-native';
 import { ChangePinOverlay } from '../../components/ChangePinOverlay';
 import { PinEntryModal } from '../../components/PinEntryModal';
 import { isRecord } from '../guards';
@@ -73,6 +73,14 @@ describe('ChangePinOverlay', () => {
     );
     return onCancel;
   }
+
+  it.each(['android', 'ios'] as const)('makes room for the keyboard on %s', async (os) => {
+    const platform = jest.replaceProperty(Platform, 'OS', os);
+    await render(true);
+    const [room] = required(screen).root.findAllByType(KeyboardAvoidingView);
+    expect(required(room).props.behavior).toBe('padding');
+    platform.restore();
+  });
 
   it('draws in the screen tree without a native Modal', async () => {
     // A Fabric Modal presented right after the Face ID sheet can be refused by UIKit.
