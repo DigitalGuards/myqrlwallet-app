@@ -48,6 +48,7 @@ jest.mock('../Logger', () => ({
 import NativeBridge from '../NativeBridge';
 import { GracePin } from '../GracePin';
 import { setApprovalPinRequired } from '../ApprovalPin';
+import type WebView from 'react-native-webview';
 
 const DOCUMENT_ID = 'de'.repeat(16);
 const nativeHandle = NativeBridge.handle.bind(NativeBridge);
@@ -228,5 +229,111 @@ describe('NativeBridge APP_UNLOCKED', () => {
     await nativeHandle({ type: 'WEB_DOCUMENT_READY', payload: { documentId: DOCUMENT_ID, challengeId } });
     await settle();
     expect(types().filter((type) => type === 'APP_UNLOCKED')).toHaveLength(1);
+  });
+});
+
+// After a fresh start the web view gets its focus with the first touch only. The
+// page restarts its approval window on that event, so the first press on
+// Approve was ignored until the app asked for the focus at the unlock.
+describe('the focus of the page at the unlock', () => {
+  const platform = jest.requireMock<{ Platform: { OS: string } }>('react-native').Platform;
+  let order: string[];
+  let send: jest.SpiedFunction<typeof NativeBridge.sendToWeb>;
+
+  function standIn(): WebView {
+    return {
+      injectJavaScript: jest.fn(),
+      goBack: jest.fn(),
+      goForward: jest.fn(),
+      reload: jest.fn(),
+      stopLoading: jest.fn(),
+      requestFocus: () => { order.push('focus'); },
+      postMessage: jest.fn(),
+      clearCache: jest.fn(),
+      props: {},
+      state: {},
+      context: undefined,
+      setState: jest.fn(),
+      forceUpdate: jest.fn(),
+      render: jest.fn(() => null),
+    };
+  }
+  const signals = () => order.filter((step) => step === 'focus' || step === 'APP_UNLOCKED');
+
+  beforeEach(async () => {
+    platform.OS = 'android';
+    order = [];
+    NativeBridge.resetWebAppReady();
+    NativeBridge.endWalletClear();
+    GracePin.clear();
+    await setApprovalPinRequired(false);
+    NativeBridge.setNativeAuthorization(false);
+    NativeBridge.setWebViewRef({ current: standIn() });
+    await authenticateDocument();
+    send = jest.spyOn(NativeBridge, 'sendToWeb').mockImplementation((message) => {
+      order.push(message.type);
+      return true;
+    });
+  });
+  afterEach(() => {
+    send.mockRestore();
+    NativeBridge.setWebViewRef({ current: null });
+    platform.OS = 'ios';
+  });
+
+  it('comes once, before the page hears of the unlock', async () => {
+    NativeBridge.setNativeAuthorization(true);
+    await settle();
+    expect(signals()).toEqual(['focus', 'APP_UNLOCKED']);
+  });
+
+  it('comes when the page is ready, if that is later than the unlock', async () => {
+    send.mockRestore();
+    NativeBridge.resetWebAppReady();
+    NativeBridge.setNativeAuthorization(true);
+    expect(signals()).toEqual([]);
+    await authenticateDocument();
+    await settle();
+    expect(signals()).toEqual(['focus']);
+  });
+
+  it('comes on a return inside the lock delay, and when another screen of the app is closed', async () => {
+    NativeBridge.setNativeAuthorization(true);
+    await settle();
+    NativeBridge.abandonOnLeave();
+    order = [];
+    NativeBridge.releaseAwayHold();
+    expect(signals()).toEqual(['focus', 'APP_UNLOCKED']);
+    order = [];
+    NativeBridge.sendAppUnlocked();
+    expect(signals()).toEqual(['focus', 'APP_UNLOCKED']);
+  });
+
+  it('never comes while the wallet is locked, while the app is away, during a wallet clear or before the page is ready', async () => {
+    NativeBridge.sendAppUnlocked();
+    expect(signals()).toEqual([]);
+    NativeBridge.setNativeAuthorization(true);
+    await settle();
+    order = [];
+    NativeBridge.abandonOnLeave();
+    NativeBridge.sendAppUnlocked();
+    expect(signals()).toEqual([]);
+    NativeBridge.releaseAwayHold();
+    NativeBridge.beginWalletClear();
+    order = [];
+    NativeBridge.sendAppUnlocked();
+    expect(signals()).toEqual([]);
+    NativeBridge.endWalletClear();
+    NativeBridge.resetWebAppReady();
+    order = [];
+    NativeBridge.sendAppUnlocked();
+    expect(signals()).toEqual([]);
+  });
+
+  it('is left alone on the iPhone', async () => {
+    platform.OS = 'ios';
+    NativeBridge.setNativeAuthorization(true);
+    await settle();
+    expect(signals()).toEqual(['APP_UNLOCKED']);
   });
 });

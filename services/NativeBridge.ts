@@ -530,6 +530,11 @@ class NativeBridge {
    * Tell the authenticated wallet document that the lock cover lifted, so it
    * restarts its approval window. No payload. Never sent while locked, while
    * away under the lock delay, or during a wallet clear.
+   *
+   * On Android the page also gets its focus here. After a fresh start the web
+   * view would get it with the first touch only, and the page restarts its
+   * approval window on that event too, so the first press on Approve would be
+   * ignored.
    */
   sendAppUnlocked(): boolean {
     if (
@@ -541,6 +546,7 @@ class NativeBridge {
     ) {
       return false;
     }
+    if (Platform.OS === 'android') this.webViewRef?.current?.requestFocus();
     return this.sendToWeb({ type: 'APP_UNLOCKED' }) ?? false;
   }
 
