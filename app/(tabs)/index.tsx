@@ -342,17 +342,21 @@ export default function WalletScreen() {
     };
   }, [closeQrScanner]);
 
-  // Handle DAPP_SHOW_WEBVIEW - switch to WebView tab when dApp needs approval
-  const handleDAppShowWebView = useCallback(() => {
-    Logger.debug('WalletScreen', 'dApp requesting WebView focus');
-    // Only navigate if another screen is in front, and go back to this one.
-    // replace('/') would mount a second WebView, which loads the wallet page
-    // anew and orphans any live socket.io connection. The fresh page then
-    // hits a reconnect storm behind CF's cold polling path.
+  // Only navigate if another screen is in front, and go back to this one.
+  // replace('/') would mount a second WebView, which loads the wallet page
+  // anew and orphans any live socket.io connection. The fresh page then
+  // hits a reconnect storm behind CF's cold polling path.
+  const returnToWallet = useCallback(() => {
     if (pathname !== '/') {
       router.dismissTo('/');
     }
   }, [pathname]);
+
+  // Handle DAPP_SHOW_WEBVIEW - switch to WebView tab when dApp needs approval
+  const handleDAppShowWebView = useCallback(() => {
+    Logger.debug('WalletScreen', 'dApp requesting WebView focus');
+    returnToWallet();
+  }, [returnToWallet]);
 
   const handleWalletClearStarted = useCallback(() => {
     manualRetryRequired.current = true;
@@ -658,10 +662,12 @@ export default function WalletScreen() {
     setIsUnlocking(false);
     setIsAuthorized(false);
     closeQrScanner();
+    // The lock cover and the login belong to this screen, so it comes to the front.
+    returnToWallet();
     if (!leftUnderGrace.current || backgroundedAt.current === null) backgroundedAt.current = Date.now();
     leftUnderGrace.current = false;
     // Don't reset web app ready - WebView is always mounted (off-screen) and maintains state
-  }, [closeQrScanner]);
+  }, [closeQrScanner, returnToWallet]);
 
   // The part of the lock that never waits for the "lock after" delay. It runs
   // when the app is left with the wallet unlocked and quiet. Each line ends

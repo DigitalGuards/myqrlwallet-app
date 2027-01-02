@@ -1,5 +1,6 @@
 import { act, type ReactElement } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
+import { router } from 'expo-router';
 import WalletScreen from '../../app/(tabs)/index';
 import QRLWebView from '../../components/QRLWebView';
 import QRScannerModal from '../../components/QRScannerModal';
@@ -19,6 +20,7 @@ interface TestInstance {
 interface TestRenderer {
   root: TestInstance;
   unmount: () => void;
+  update: (element: ReactElement) => void;
 }
 
 function isNativeTestRenderer(value: unknown): value is {
@@ -51,9 +53,10 @@ jest.mock('../../components/QRLWebView', () => 'QRLWebView');
 jest.mock('../../components/PinEntryModal', () => 'PinEntryModal');
 jest.mock('../../components/QRScannerModal', () => 'QRScannerModal');
 jest.mock('../../components/QuantumLoadingScreen', () => 'QuantumLoadingScreen');
+let mockPathname = '/';
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn(), replace: jest.fn() },
-  usePathname: () => '/',
+  router: { push: jest.fn(), replace: jest.fn(), dismissTo: jest.fn() },
+  usePathname: () => mockPathname,
   useIsFocused: () => true,
   useFocusEffect: jest.fn(),
 }));
@@ -126,6 +129,7 @@ describe('WalletScreen with a lock delay', () => {
     resetLockDelayForTests();
     GracePin.clear();
     mockClock.value = 10_000;
+    mockPathname = '/';
     original = AppState.currentState;
     bridge.captureDocumentBinding.mockReturnValue(BINDING);
     bridge.getIsWebAppReady.mockReturnValue(true);
@@ -272,6 +276,24 @@ describe('WalletScreen with a lock delay', () => {
     forDocument.mockClear();
     await transition('active');
     expect(forDocument).not.toHaveBeenCalled();
+  });
+
+  it('keeps Settings open on a return inside the delay, and goes back to the wallet page after it', async () => {
+    const dismissTo = jest.spyOn(router, 'dismissTo');
+    await mountUnlocked();
+    mockPathname = '/settings';
+    await act(() => runAsPromise(() => { required(screen).update(<WalletScreen />); }));
+    await transition('background');
+    await wait(MIN - 5000);
+    await transition('active');
+    expect(locked()).toBe(false);
+    expect(dismissTo).not.toHaveBeenCalled();
+    await transition('background');
+    failNextUnlock();
+    mockClock.value = (mockClock.value ?? 0) + 2 * MIN;
+    await transition('active');
+    expect(locked()).toBe(true);
+    expect(dismissTo.mock.calls).toEqual([['/']]);
   });
 
   it('locks on return when the clock check fails (time away at the delay)', async () => {

@@ -330,6 +330,81 @@ describe('WalletScreen with real BiometricService prompt-return lifecycle', () =
     expect(replace).not.toHaveBeenCalled();
   });
 
+  describe('when the wallet locks with another screen of the app in front', () => {
+    async function unlockedOn(path: string) {
+      await act<undefined>(() => { required(prompts[0])({ success: true }); });
+      expect(state().authorized).toBe(true);
+      mockPathname = path;
+      mockFocused = path === '/';
+      await act<undefined>(() => { screen.update(<WalletScreen />); });
+      // The real router answers with the wallet page in front.
+      return jest.spyOn(router, 'dismissTo').mockImplementation(() => {
+        mockPathname = '/';
+        mockFocused = true;
+      });
+    }
+
+    it.each([
+      ['/settings', [['/']]],
+      ['/dapp-connections', [['/']]],
+      ['/', []],
+    ])('goes back to the wallet page, from %s', async (from, back) => {
+      const dismissTo = await unlockedOn(from);
+      await transition('inactive');
+      expect(dismissTo).not.toHaveBeenCalled();
+      await transition('background');
+      expect(dismissTo.mock.calls).toEqual(back);
+    });
+
+    it('shows the lock cover and asks for the login at once on the return', async () => {
+      await unlockedOn('/settings');
+      await transition('background');
+      await act<undefined>(() => { screen.update(<WalletScreen />); });
+      expect(state()).toMatchObject({ promptCount: 1, authorized: false, lockOverlay: true });
+      await transition('active');
+      expect(state()).toMatchObject({ promptCount: 2, authorized: false, lockOverlay: true });
+    });
+
+    it('leaves Settings in front while a login question of Settings is open', async () => {
+      const dismissTo = await unlockedOn('/settings');
+      let asked: Promise<unknown> = Promise.resolve();
+      await act<undefined>(() => { asked = BiometricService.authenticate('Remove', () => true); });
+      await transition('inactive');
+      await act<undefined>(() => { jest.advanceTimersByTime(1000); });
+      await act<undefined>(() => { required(prompts[1])({ success: true }); });
+      await transition('active');
+      await act<undefined>(() => { jest.advanceTimersByTime(1000); });
+      await expect(asked).resolves.toMatchObject({ success: true });
+      expect(dismissTo).not.toHaveBeenCalled();
+      expect(state().authorized).toBe(true);
+    });
+
+    it('goes back when the app was left during such a question, which ends it', async () => {
+      const dismissTo = await unlockedOn('/settings');
+      let asked: Promise<unknown> = Promise.resolve();
+      const context = NativeBridge.captureSecurityContext();
+      await act<undefined>(() => {
+        asked = BiometricService.authenticate('Remove', () => NativeBridge.isSecurityContextCurrent(context));
+      });
+      await transition('background');
+      expect(dismissTo.mock.calls).toEqual([['/']]);
+      await transition('active');
+      await act<undefined>(() => { required(prompts[1])({ success: true }); });
+      await expect(asked).resolves.toMatchObject({ success: false });
+      expect(state().authorized).toBe(false);
+    });
+
+    it('leaves the screen alone when the app was only inactive for a moment', async () => {
+      const dismissTo = await unlockedOn('/settings');
+      await transition('inactive');
+      await act<undefined>(() => { jest.advanceTimersByTime(100); });
+      await transition('active');
+      await act<undefined>(() => { jest.advanceTimersByTime(1000); });
+      expect(dismissTo).not.toHaveBeenCalled();
+      expect(state().authorized).toBe(true);
+    });
+  });
+
   it('keeps manual retry usable after focus changes during a pending OS prompt', async () => {
     await act<undefined>(() => {
       mockFocused = false;
